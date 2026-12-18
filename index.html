@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Magic Game Engine — Milestone 1 Rendering Foundation</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpolygon points='32,4 52,32 32,60 12,32' fill='%2328d8f5' stroke='%23ffd166' stroke-width='4'/%3E%3C/svg%3E"
+    />
+    <style>
+      :root {
+        --hud-bg: rgba(11, 18, 30, 0.72);
+        --hud-border: rgba(120, 220, 255, 0.24);
+        --hud-accent: #3be4ff;
+        --hud-gold: #ffcf6e;
+        --hud-text: #eef6ff;
+        --hud-muted: #98aec8;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body,
+      #app {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #0a101b;
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        color: var(--hud-text);
+      }
+
+      #magic-viewport {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      #magic-engine-hud {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 10;
+      }
+
+      .hud-panel {
+        position: absolute;
+        pointer-events: auto;
+        background: var(--hud-bg);
+        border: 1px solid var(--hud-border);
+        border-radius: 12px;
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        padding: 12px 14px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      }
+
+      .hud-top-left {
+        top: 14px;
+        left: 14px;
+        width: 340px;
+      }
+
+      .hud-top-right {
+        top: 14px;
+        right: 14px;
+        width: 325px;
+      }
+
+      .hud-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 10px;
+      }
+
+      .hud-badge {
+        font-size: 10px;
+        letter-spacing: 0.1em;
+        color: var(--hud-accent);
+        font-weight: 700;
+      }
+
+      .hud-title {
+        margin: 2px 0 0;
+        font-size: 15px;
+        letter-spacing: 0.04em;
+        font-weight: 700;
+      }
+
+      .hud-metrics-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 7px;
+        margin-bottom: 9px;
+      }
+
+      .metric-card {
+        background: rgba(255, 255, 255, 0.045);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 8px;
+        padding: 6px 8px;
+      }
+
+      .metric-label {
+        display: block;
+        font-size: 9.5px;
+        letter-spacing: 0.07em;
+        color: var(--hud-muted);
+      }
+
+      .metric-value {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 700;
+        margin-top: 2px;
+        color: #ffffff;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .hud-status-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 11px;
+        color: var(--hud-muted);
+        padding-top: 3px;
+      }
+
+      .control-group {
+        margin-bottom: 9px;
+      }
+
+      .control-group:last-child {
+        margin-bottom: 0;
+      }
+
+      .control-label {
+        display: block;
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--hud-muted);
+        margin-bottom: 5px;
+      }
+
+      .btn-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+      }
+
+      .hud-btn {
+        background: rgba(255, 255, 255, 0.07);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        color: var(--hud-text);
+        border-radius: 6px;
+        padding: 5px 9px;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .hud-btn:hover {
+        background: rgba(59, 228, 255, 0.16);
+        border-color: rgba(59, 228, 255, 0.5);
+      }
+
+      .hud-btn.active {
+        background: rgba(59, 228, 255, 0.24);
+        border-color: var(--hud-accent);
+        color: #ffffff;
+      }
+
+      .hud-btn-accent {
+        background: rgba(255, 207, 110, 0.18);
+        border-color: rgba(255, 207, 110, 0.55);
+        color: var(--hud-gold);
+      }
+
+      .hud-btn-ghost {
+        padding: 3px 7px;
+        font-size: 10px;
+      }
+
+      .hud-select {
+        width: 100%;
+        background: rgba(14, 22, 36, 0.92);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: var(--hud-text);
+        border-radius: 6px;
+        padding: 5px 8px;
+        font-size: 11px;
+      }
+
+      .bench-box {
+        margin-top: 8px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: rgba(18, 42, 62, 0.72);
+        border: 1px solid rgba(59, 228, 255, 0.35);
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .bench-title {
+        font-weight: 700;
+        color: var(--hud-accent);
+        margin-bottom: 3px;
+      }
+
+      .hud-restore-pill {
+        position: absolute;
+        top: 14px;
+        left: 14px;
+        pointer-events: auto;
+      }
+
+      .status-banner {
+        position: fixed;
+        bottom: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: rgba(200, 60, 40, 0.9);
+        color: #fff;
+        padding: 8px 16px;
+        border-radius: 8px;
+        font-size: 13px;
+        z-index: 30;
+      }
+
+      .fatal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(8, 12, 22, 0.95);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 50;
+      }
+
+      .fatal-card {
+        max-width: 460px;
+        padding: 24px;
+        background: #131d2f;
+        border: 1px solid rgba(255, 110, 110, 0.4);
+        border-radius: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

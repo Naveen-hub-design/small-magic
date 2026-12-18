@@ -1,0 +1,359 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GPU_BUDGET_TIERS, classifyGPUTier } from './config/GPUBudgets.js';
+import { getGraphicsProfile } from './config/GraphicsProfiles.js';
+import { RendererCapabilities } from './renderer/RendererCapabilities.js';
+import { RendererFactory } from './renderer/RendererFactory.js';
+import { GPUResourceManager } from './renderer/GPUResourceManager.js';
+import { MaterialLibrary } from './renderer/MaterialLibrary.js';
+import { LightingManager } from './renderer/LightingManager.js';
+import { ShadowManager } from './renderer/ShadowManager.js';
+import { PostProcessingPipeline } from './renderer/PostProcessingPipeline.js';
+import { ResolutionScaler } from './renderer/ResolutionScaler.js';
+import { PerformanceMonitor } from './renderer/PerformanceMonitor.js';
+import { EnvironmentRenderer } from './renderer/EnvironmentRenderer.js';
+import { applyWebGPUNodeMaterials } from './renderer/WebGPUNodeMaterials.js';
+import { BenchmarkSanctumScene } from '../world/BenchmarkSanctumScene.js';
+
+/**
+ * Core Milestone 1 Engine orchestrator.
+ * Owns renderer lifecycle, graphics profile & GPU budget management,
+ * scene graph, benchmark loop, and clean shutdown.
+ */
+export class EngineCore {
+  /**
+   * @param {{
+   *   canvas: HTMLCanvasElement,
+   *   rendererPreference?: 'webgl2' | 'webgpu',
+   *   initialProfile?: string,
+   *   gpuTierOverride?: string,
+   *   onTelemetry?: (snapshot: any) => void,
+   *   onContextEvent?: (type: 'lost' | 'restored') => void
+   * }} options
+   */
+  constructor(options) {
+    this.canvas = options.canvas;
+    this.rendererPreference = options.rendererPreference ?? 'webgl2';
+    this.initialProfileOverride = options.initialProfile ?? null;
+    this.gpuTierOverride = options.gpuTierOverride ?? null;
+    this.onTelemetry = options.onTelemetry ?? null;
+    this.onContextEvent = options.onContextEvent ?? null;
+
+    this.capabilities = null;
+    this.gpuTier = GPU_BUDGET_TIERS.RTX_3050_4GB;
+    this.profile = getGraphicsProfile('HIGH');
+    this.rendererSelection = null;
+    this.rendererAdapter = null;
+    this.postProcessing = null;
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(52, 16 / 9, 0.25, 400);
+    this.camera.position.set(20, 8.5, 21);
+
+    this.controls = null;
+    this.resourceManager = new GPUResourceManager(this.gpuTier);
+    this.materialLibrary = new MaterialLibrary(this.resourceManager);
+    this.lightingManager = new LightingManager(this.scene, this.resourceManager);
+    this.shadowManager = null;
+    this.environmentRenderer = new EnvironmentRenderer(this.scene, this.resourceManager);
+    this.resolutionScaler = new ResolutionScaler();
+    this.performanceMonitor = new PerformanceMonitor({ windowSize: 300 });
+    this.world = null;
+
+    this.cameraMode = 'cinematic';
+    this._cinematicTime = 0;
+    this._elapsedTime = 0;
+    this._lastFrameMs = 0;
+    this._rafId = 0;
+    this._running = false;
+    this._logicalWidth = 1920;
+    this._logicalHeight = 1080;
+    this._devicePixelRatio = 1;
+    this._camPosTmp = new THREE.Vector3();
+    this._camLookTmp = new THREE.Vector3();
+    this._shadowFocus = new THREE.Vector3(0, 0, 0);
+    this._hudAccumulator = 0;
+    this.bootTimings = {};
+  }
+
+  async initialize(viewportWidth = 1920, viewportHeight = 1080, devicePixelRatio = 1) {
+    const bootStart = performance.now();
+    this._logicalWidth = Math.max(1, viewportWidth);
+    this._logicalHeight = Math.max(1, viewportHeight);
+    this._devicePixelRatio = Math.max(1, devicePixelRatio);
+
+    const tProbe0 = performance.now();
+    this.capabilities = await RendererCapabilities.probeAll({
+      gpuTierOverride: this.gpuTierOverride || undefined
+    });
+    this.bootTimings.probeMs = Number((performance.now() - tProbe0).toFixed(1));
+    this.gpuTier = this.capabilities.gpuTier;
+    this.resourceManager.setGPUTier(this.gpuTier);
+
+    const profileId = this.initialProfileOverride || this.gpuTier.recommendedProfile;
+    this.profile = getGraphicsProfile(profileId);
+    this.materialLibrary.setProfileOptions({
+      anisotropy: Math.min(this.profile.anisotropy, this.capabilities.maxAnisotropy || 8),
+      textureResolutionScale: this.profile.textureResolutionScale
+    });
+
+    const tInit0 = performance.now();
+    this.rendererSelection = await RendererFactory.create({
+      canvas: this.canvas,
+      preference: this.rendererPreference,
+      allowFallback: true,
+      capabilities: this.capabilities,
+      antialias: this.rendererPreference === 'webgpu' || !this.profile.postProcessing.enabled
+    });
+    this.rendererAdapter = this.rendererSelection.adapter;
+    this.bootTimings.rendererInitMs = Number((performance.now() - tInit0).toFixed(1));
+
+    this.rendererAdapter.onContextLost?.(() => {
+      if (this.onContextEvent) this.onContextEvent('lost');
+    });
+    this.rendererAdapter.onContextRestored?.(() => {
+      if (this.onContextEvent) this.onContextEvent('restored');
+    });
+
+    // Lighting, Environment & World Setup
+    const tEnv0 = performance.now();
+    const { sunLight } = this.lightingManager.initializeDefaults();
+    this.shadowManager = new ShadowManager(sunLight, this.rendererAdapter);
+    this.environmentRenderer.build();
+
+    if (this.rendererAdapter.backend === 'webgl2') {
+      const nativeRenderer = this.rendererAdapter.getNativeRenderer();
+      this.lightingManager.bakeIndirectEnvironment(nativeRenderer);
+
+      this.postProcessing = new PostProcessingPipeline({
+        renderer: nativeRenderer,
+        scene: this.scene,
+        camera: this.camera,
+        resourceManager: this.resourceManager,
+        width: this._logicalWidth,
+        height: this._logicalHeight,
+        pixelRatio: this._computeEffectivePixelRatio()
+      });
+      this.rendererAdapter.setPostProcessingPipeline(this.postProcessing);
+    }
+    this.bootTimings.iblAndPostProcessMs = Number((performance.now() - tEnv0).toFixed(1));
+
+    const tWorld0 = performance.now();
+    this.world = new BenchmarkSanctumScene({
+      scene: this.scene,
+      materialLibrary: this.materialLibrary,
+      lightingManager: this.lightingManager,
+      environmentRenderer: this.environmentRenderer,
+      resourceManager: this.resourceManager
+    });
+    this.world.build();
+    if (this.rendererAdapter.backend === 'webgpu') {
+      await applyWebGPUNodeMaterials(this.scene);
+    }
+    this.bootTimings.worldBuildMs = Number((performance.now() - tWorld0).toFixed(1));
+
+    // Interactive orbit controls (active when switched from cinematic to orbit)
+    this.controls = new OrbitControls(this.camera, this.canvas);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.06;
+    this.controls.maxPolarAngle = Math.PI * 0.485;
+    this.controls.minDistance = 5;
+    this.controls.maxDistance = 68;
+    this.controls.target.set(0, 2.5, 0);
+    this.controls.enabled = this.cameraMode === 'orbit';
+
+    this.applyGraphicsProfile(this.profile.id);
+    const tCompile0 = performance.now();
+    await this.rendererAdapter.compile(this.scene, this.camera);
+    this.bootTimings.shaderCompileMs = Number((performance.now() - tCompile0).toFixed(1));
+
+    const bootDuration = performance.now() - bootStart;
+    this.bootTimings.totalMs = Number(bootDuration.toFixed(1));
+    this.performanceMonitor.setLoadingTimeMs(bootDuration);
+  }
+
+  _computeEffectivePixelRatio() {
+    const cappedDpr = Math.min(this._devicePixelRatio, this.profile.maxPixelRatio);
+    return Number((cappedDpr * this.resolutionScaler.getActiveScale()).toFixed(3));
+  }
+
+  _applyRendererResolution() {
+    if (!this.rendererAdapter) return;
+    const effPixelRatio = this._computeEffectivePixelRatio();
+    this.camera.aspect = this._logicalWidth / Math.max(1, this._logicalHeight);
+    this.camera.updateProjectionMatrix();
+    this.rendererAdapter.resize(this._logicalWidth, this._logicalHeight, effPixelRatio);
+    this.world?.applyProfile(this.profile, this.gpuTier, effPixelRatio);
+  }
+
+  resize(width, height, devicePixelRatio = this._devicePixelRatio) {
+    this._logicalWidth = Math.max(1, width);
+    this._logicalHeight = Math.max(1, height);
+    this._devicePixelRatio = Math.max(1, devicePixelRatio);
+    this._applyRendererResolution();
+  }
+
+  applyGraphicsProfile(profileId) {
+    this.profile = getGraphicsProfile(profileId);
+    this.resolutionScaler.configureFromProfile(this.profile, this.gpuTier);
+    this.materialLibrary.setProfileOptions({
+      anisotropy: Math.min(this.profile.anisotropy, this.capabilities?.maxAnisotropy || 8)
+    });
+    this.shadowManager?.applyProfile(this.scene, this.profile);
+    this.postProcessing?.applyProfile(this.profile);
+    this._applyRendererResolution();
+    this.performanceMonitor.resetRollingWindow();
+  }
+
+  setGPUTierOverride(tierId) {
+    const nextTier = classifyGPUTier(this.capabilities?.unmaskedRenderer || '', {
+      overrideTierId: tierId || undefined
+    });
+    this.gpuTier = nextTier;
+    this.resourceManager.setGPUTier(nextTier);
+    this.resolutionScaler.configureFromProfile(this.profile, this.gpuTier);
+    this._applyRendererResolution();
+  }
+
+  setAdaptiveResolutionEnabled(enabled) {
+    this.resolutionScaler.enabled = Boolean(enabled);
+    if (!enabled) {
+      this.resolutionScaler.setManualScale(this.profile.initialScale);
+    } else {
+      this.resolutionScaler.setManualScale(null);
+    }
+    this._applyRendererResolution();
+  }
+
+  setCameraMode(mode) {
+    this.cameraMode = mode === 'orbit' ? 'orbit' : 'cinematic';
+    if (this.controls) {
+      this.controls.enabled = this.cameraMode === 'orbit';
+      if (this.cameraMode === 'orbit') {
+        this.controls.target.set(0, 2.5, 0);
+        this.controls.update();
+      }
+    }
+  }
+
+  runBenchmark(durationSeconds = 5) {
+    return new Promise((resolve) => {
+      this.setCameraMode('cinematic');
+      this._cinematicTime = 0;
+      this.performanceMonitor.startBenchmark(durationSeconds, (result) => {
+        resolve({
+          ...result,
+          profile: this.profile.id,
+          gpuTier: this.gpuTier.id,
+          backend: this.rendererAdapter?.backend ?? 'unknown',
+          fallbackUsed: this.rendererSelection?.fallbackUsed ?? false
+        });
+      });
+    });
+  }
+
+  start() {
+    if (this._running) return;
+    this._running = true;
+    this._lastFrameMs = performance.now();
+
+    const tick = (now) => {
+      if (!this._running) return;
+      this._rafId = requestAnimationFrame(tick);
+      this.stepFrame(now);
+    };
+    this._rafId = requestAnimationFrame(tick);
+  }
+
+  stepFrame(nowMs) {
+    const rawDeltaMs = Math.max(0.1, nowMs - this._lastFrameMs);
+    this._lastFrameMs = nowMs;
+    const dt = Math.min(0.1, rawDeltaMs / 1000);
+    this._elapsedTime += dt;
+
+    if (this.cameraMode === 'cinematic' && this.world) {
+      this._cinematicTime += dt / 24.0;
+      this.world.sampleCinematicCamera(this._cinematicTime, this._camPosTmp, this._camLookTmp);
+      this.camera.position.copy(this._camPosTmp);
+      this.camera.lookAt(this._camLookTmp);
+    } else if (this.controls) {
+      this.controls.update();
+    }
+
+    this.environmentRenderer.update(this._elapsedTime);
+    this.lightingManager.update(this._elapsedTime);
+    this.world?.update(this._elapsedTime, this.camera);
+    this.shadowManager?.update(this._shadowFocus);
+
+    const renderStart = performance.now();
+    this.rendererAdapter.render(this.scene, this.camera, dt);
+    const cpuRenderMs = performance.now() - renderStart;
+
+    const scalerUpdate = this.resolutionScaler.update(rawDeltaMs);
+    if (scalerUpdate.changed) {
+      this._applyRendererResolution();
+    }
+
+    const effDpr = this._computeEffectivePixelRatio();
+    const renderStats = this.rendererAdapter.getRenderStats();
+    const gpuReport = this.resourceManager.getMemoryReport();
+
+    const snapshot = this.performanceMonitor.recordFrame(rawDeltaMs, renderStats, gpuReport, {
+      internalScale: this.resolutionScaler.getActiveScale(),
+      renderWidth: Math.round(this._logicalWidth * effDpr),
+      renderHeight: Math.round(this._logicalHeight * effDpr)
+    });
+
+    snapshot.cpuRenderMs = Number(cpuRenderMs.toFixed(2));
+    snapshot.profile = this.profile.id;
+    snapshot.gpuTier = this.gpuTier.id;
+    snapshot.gpuLabel = this.gpuTier.label;
+    snapshot.backend = this.rendererAdapter.backend;
+    snapshot.fallbackUsed = this.rendererSelection?.fallbackUsed ?? false;
+    snapshot.fallbackReason = this.rendererSelection?.fallbackReason ?? null;
+    snapshot.benchmarkRunning = this.performanceMonitor.isBenchmarkRunning();
+    snapshot.benchmarkProgress = this.performanceMonitor.getBenchmarkProgress();
+
+    this._hudAccumulator += rawDeltaMs;
+    if (this.onTelemetry && this._hudAccumulator >= 120) {
+      this._hudAccumulator = 0;
+      this.onTelemetry(snapshot);
+    }
+
+    return snapshot;
+  }
+
+  getEngineDiagnostics() {
+    return {
+      capabilities: this.capabilities,
+      rendererSelection: {
+        requestedBackend: this.rendererSelection?.requestedBackend,
+        activeBackend: this.rendererSelection?.activeBackend,
+        fallbackUsed: this.rendererSelection?.fallbackUsed,
+        fallbackReason: this.rendererSelection?.fallbackReason
+      },
+      profile: this.profile,
+      gpuTier: this.gpuTier,
+      snapshot: this.performanceMonitor.getSnapshot(),
+      bootTimings: { ...this.bootTimings },
+      gpuMemoryReport: this.resourceManager.getMemoryReport(),
+      lastBenchmark: this.performanceMonitor.getLastBenchmarkResult()
+    };
+  }
+
+  stop() {
+    this._running = false;
+    if (this._rafId) {
+      cancelAnimationFrame(this._rafId);
+      this._rafId = 0;
+    }
+  }
+
+  dispose() {
+    this.stop();
+    this.controls?.dispose();
+    this.lightingManager.dispose();
+    this.resourceManager.disposeAll();
+    this.rendererAdapter?.dispose();
+  }
+}

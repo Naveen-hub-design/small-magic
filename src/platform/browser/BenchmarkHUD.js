@@ -1,0 +1,249 @@
+import { PROFILE_ORDER } from '../../engine/config/GraphicsProfiles.js';
+import { GPU_BUDGET_TIERS } from '../../engine/config/GPUBudgets.js';
+
+/**
+ * Glassmorphic telemetry & engine control HUD for Milestone 1 verification.
+ */
+export class BenchmarkHUD {
+  /**
+   * @param {HTMLElement} mountNode
+   * @param {{
+   *   onProfileChange: (profileId: string) => void,
+   *   onTierChange: (tierId: string) => void,
+   *   onCameraModeChange: (mode: 'cinematic' | 'orbit') => void,
+   *   onAdaptiveToggle: (enabled: boolean) => void,
+   *   onRunBenchmark: () => void,
+   *   onFullscreenToggle: () => void,
+   *   onRendererSwitch: (backend: 'webgl2' | 'webgpu') => void
+   * }} callbacks
+   */
+  constructor(mountNode, callbacks) {
+    this.mountNode = mountNode;
+    this.callbacks = callbacks;
+    this.visible = true;
+    this.root = null;
+    this.fields = {};
+    this._build();
+  }
+
+  _build() {
+    const root = document.createElement('div');
+    root.id = 'magic-engine-hud';
+    root.innerHTML = `
+      <div class="hud-panel hud-top-left">
+        <div class="hud-header">
+          <div>
+            <div class="hud-badge">MILESTONE 1 · RENDERING FOUNDATION</div>
+            <h1 class="hud-title">MAGIC GAME ENGINE</h1>
+          </div>
+          <button id="btn-hud-hide" class="hud-btn hud-btn-ghost" title="Toggle HUD (H)">Hide</button>
+        </div>
+
+        <div class="hud-metrics-grid">
+          <div class="metric-card">
+            <span class="metric-label">FPS / 1% LOW</span>
+            <span class="metric-value" data-field="fps">--</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">FRAME TIME</span>
+            <span class="metric-value" data-field="frametime">--</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">SCENE DRAWS</span>
+            <span class="metric-value" data-field="draws">--</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">TRIANGLES</span>
+            <span class="metric-value" data-field="tris">--</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">INTERNAL RES</span>
+            <span class="metric-value" data-field="res">--</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">GPU EST / JS HEAP</span>
+            <span class="metric-value" data-field="mem">--</span>
+          </div>
+        </div>
+
+        <div class="hud-status-row">
+          <span data-field="backend">Backend: --</span>
+          <span data-field="gpu">GPU: --</span>
+        </div>
+        <div class="hud-status-row">
+          <span data-field="budget">Budget: --</span>
+          <span data-field="loadtime">Boot: --</span>
+        </div>
+      </div>
+
+      <div class="hud-panel hud-top-right">
+        <div class="control-group">
+          <label class="control-label">Graphics Profile</label>
+          <div class="btn-row" id="profile-buttons">
+            ${PROFILE_ORDER.map((id) => `<button class="hud-btn" data-profile="${id}">${id}</button>`).join('')}
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label class="control-label" for="select-gpu-tier">GPU Budget Profile</label>
+          <select id="select-gpu-tier" class="hud-select">
+            ${Object.values(GPU_BUDGET_TIERS)
+              .map((tier) => `<option value="${tier.id}">${tier.label}</option>`)
+              .join('')}
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label class="control-label">Camera & Resolution</label>
+          <div class="btn-row">
+            <button id="btn-cam-cinematic" class="hud-btn active">Cinematic</button>
+            <button id="btn-cam-orbit" class="hud-btn">Free Orbit</button>
+            <button id="btn-adaptive-res" class="hud-btn active">Adaptive Res: ON</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label class="control-label">Renderer & Actions</label>
+          <div class="btn-row">
+            <button id="btn-backend-webgl2" class="hud-btn">WebGL 2</button>
+            <button id="btn-backend-webgpu" class="hud-btn">WebGPU (Exp)</button>
+            <button id="btn-run-bench" class="hud-btn hud-btn-accent">Run 5s Benchmark</button>
+            <button id="btn-fullscreen" class="hud-btn">Fullscreen</button>
+          </div>
+        </div>
+
+        <div id="benchmark-result-box" class="bench-box" style="display:none"></div>
+      </div>
+
+      <button id="btn-hud-restore" class="hud-btn hud-restore-pill" style="display:none">Show HUD (H)</button>
+    `;
+
+    this.mountNode.appendChild(root);
+    this.root = root;
+
+    root.querySelectorAll('[data-field]').forEach((el) => {
+      this.fields[el.getAttribute('data-field')] = el;
+    });
+
+    root.querySelectorAll('[data-profile]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.callbacks.onProfileChange(btn.getAttribute('data-profile'));
+      });
+    });
+
+    root.querySelector('#select-gpu-tier').addEventListener('change', (e) => {
+      this.callbacks.onTierChange(e.target.value);
+    });
+
+    root.querySelector('#btn-cam-cinematic').addEventListener('click', () => {
+      this.setCameraModeActive('cinematic');
+      this.callbacks.onCameraModeChange('cinematic');
+    });
+
+    root.querySelector('#btn-cam-orbit').addEventListener('click', () => {
+      this.setCameraModeActive('orbit');
+      this.callbacks.onCameraModeChange('orbit');
+    });
+
+    const adaptiveBtn = root.querySelector('#btn-adaptive-res');
+    let adaptiveOn = true;
+    adaptiveBtn.addEventListener('click', () => {
+      adaptiveOn = !adaptiveOn;
+      adaptiveBtn.classList.toggle('active', adaptiveOn);
+      adaptiveBtn.textContent = `Adaptive Res: ${adaptiveOn ? 'ON' : 'OFF'}`;
+      this.callbacks.onAdaptiveToggle(adaptiveOn);
+    });
+
+    root.querySelector('#btn-backend-webgl2').addEventListener('click', () => {
+      this.callbacks.onRendererSwitch('webgl2');
+    });
+
+    root.querySelector('#btn-backend-webgpu').addEventListener('click', () => {
+      this.callbacks.onRendererSwitch('webgpu');
+    });
+
+    root.querySelector('#btn-run-bench').addEventListener('click', () => {
+      this.callbacks.onRunBenchmark();
+    });
+
+    root.querySelector('#btn-fullscreen').addEventListener('click', () => {
+      this.callbacks.onFullscreenToggle();
+    });
+
+    root.querySelector('#btn-hud-hide').addEventListener('click', () => this.setVisible(false));
+    root.querySelector('#btn-hud-restore').addEventListener('click', () => this.setVisible(true));
+  }
+
+  setVisible(visible) {
+    this.visible = visible;
+    this.root.querySelectorAll('.hud-panel').forEach((p) => {
+      p.style.display = visible ? '' : 'none';
+    });
+    this.root.querySelector('#btn-hud-restore').style.display = visible ? 'none' : 'block';
+  }
+
+  setCameraModeActive(mode) {
+    this.root.querySelector('#btn-cam-cinematic').classList.toggle('active', mode === 'cinematic');
+    this.root.querySelector('#btn-cam-orbit').classList.toggle('active', mode === 'orbit');
+  }
+
+  syncState({ profileId, tierId, backend }) {
+    this.root.querySelectorAll('[data-profile]').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-profile') === profileId);
+    });
+    const tierSelect = this.root.querySelector('#select-gpu-tier');
+    if (tierSelect && tierId) tierSelect.value = tierId;
+
+    this.root.querySelector('#btn-backend-webgl2').classList.toggle('active', backend === 'webgl2');
+    this.root.querySelector('#btn-backend-webgpu').classList.toggle('active', backend === 'webgpu');
+  }
+
+  updateTelemetry(snapshot, capabilities) {
+    if (!this.visible) return;
+    this.fields.fps.textContent = `${snapshot.fps} / ${snapshot.onePercentLowFps}`;
+    this.fields.frametime.textContent = `${snapshot.avgFrameTimeMs} ms`;
+    this.fields.draws.textContent = `${snapshot.sceneDrawCalls} (${snapshot.totalDrawCalls} tot)`;
+    this.fields.tris.textContent = `${(snapshot.sceneTriangles / 1000).toFixed(1)}k`;
+    this.fields.res.textContent = `${snapshot.renderWidth}x${snapshot.renderHeight} (${Math.round(snapshot.internalScale * 100)}%)`;
+
+    const heapStr = snapshot.jsHeapMB !== null ? `${snapshot.jsHeapMB} MB` : 'n/a';
+    this.fields.mem.textContent = `${snapshot.gpuMemoryMB} MB / ${heapStr}`;
+
+    const backendTag = snapshot.fallbackUsed
+      ? `${snapshot.backend.toUpperCase()} (WebGPU fallback)`
+      : snapshot.backend.toUpperCase();
+    this.fields.backend.textContent = `Backend: ${backendTag}`;
+
+    const rawGpu = capabilities?.unmaskedRenderer || capabilities?.renderer || 'Unknown GPU';
+    const shortGpu = rawGpu
+      .replace(/^ANGLE\s*\([^,]+,\s*/i, '')
+      .replace(/\s*\(0x[0-9a-f]+\).*/i, '')
+      .replace(/\)\s*$/, '')
+      .slice(0, 42);
+    this.fields.gpu.textContent = `GPU: ${shortGpu}`;
+
+    const budgetOk = snapshot.budgetCompliance?.withinAppBudget ? 'OK' : 'OVER';
+    this.fields.budget.textContent = `Tier: ${snapshot.gpuTier} [${budgetOk}]`;
+    this.fields.loadtime.textContent = `Boot: ${snapshot.loadingTimeMs} ms`;
+
+    const benchBtn = this.root.querySelector('#btn-run-bench');
+    if (snapshot.benchmarkRunning) {
+      benchBtn.textContent = `Running ${Math.round(snapshot.benchmarkProgress * 100)}%`;
+      benchBtn.disabled = true;
+    } else {
+      benchBtn.textContent = 'Run 5s Benchmark';
+      benchBtn.disabled = false;
+    }
+  }
+
+  showBenchmarkResult(result) {
+    const box = this.root.querySelector('#benchmark-result-box');
+    box.style.display = 'block';
+    box.innerHTML = `
+      <div class="bench-title">BENCHMARK SUMMARY (${result.profile} · ${result.backend.toUpperCase()})</div>
+      <div>Avg FPS: <b>${result.fps}</b> · 1% Low: <b>${result.onePercentLowFps}</b> · Avg Frame: <b>${result.avgFrameTimeMs} ms</b></div>
+      <div>Draws: <b>${result.avgSceneDrawCalls}</b> · Tris: <b>${result.avgSceneTriangles.toLocaleString()}</b> · Res: <b>${result.renderWidth}x${result.renderHeight}</b></div>
+      <div>Est. GPU Res: <b>${result.gpuMemoryMB} MB</b> · JS Heap: <b>${result.jsHeapMB ?? 'n/a'} MB</b> · Boot: <b>${result.loadingTimeMs} ms</b></div>
+    `;
+  }
+}
