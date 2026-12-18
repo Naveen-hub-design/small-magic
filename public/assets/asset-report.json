@@ -1,0 +1,16 @@
+{
+  "generatedAt": "2026-12-18T18:59:39.164Z",
+  "durationMs": 9861.7,
+  "validateOnly": false,
+  "valid": true,
+  "assetCount": 7,
+  "categoryCounts": {
+    "hero": 2,
+    "standard": 3,
+    "environment": 2
+  },
+  "totalSourceKB": 2978,
+  "totalCompressedKB": 2120.2,
+  "errors": [],
+  "warnings": []
+}

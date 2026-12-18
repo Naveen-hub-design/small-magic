@@ -1,8 +1,10 @@
 import { PROFILE_ORDER } from '../../engine/config/GraphicsProfiles.js';
 import { GPU_BUDGET_TIERS } from '../../engine/config/GPUBudgets.js';
+import { TIME_OF_DAY_PRESETS } from '../../engine/renderer/LightingManager.js';
+import { WEATHER_PRESETS } from '../../engine/world/WeatherSystem.js';
 
 /**
- * Glassmorphic telemetry & engine control HUD for Milestone 1 verification.
+ * Glassmorphic telemetry & engine control HUD for Milestone 2 verification.
  */
 export class BenchmarkHUD {
   /**
@@ -12,6 +14,10 @@ export class BenchmarkHUD {
    *   onTierChange: (tierId: string) => void,
    *   onCameraModeChange: (mode: 'cinematic' | 'orbit') => void,
    *   onAdaptiveToggle: (enabled: boolean) => void,
+   *   onTimeOfDayChange: (presetId: string) => void,
+   *   onWeatherChange: (presetId: string) => void,
+   *   onBreakProp: () => void,
+   *   onResetProps: () => void,
    *   onRunBenchmark: () => void,
    *   onFullscreenToggle: () => void,
    *   onRendererSwitch: (backend: 'webgl2' | 'webgpu') => void
@@ -33,7 +39,7 @@ export class BenchmarkHUD {
       <div class="hud-panel hud-top-left">
         <div class="hud-header">
           <div>
-            <div class="hud-badge">MILESTONE 1 · RENDERING FOUNDATION</div>
+            <div class="hud-badge">MILESTONE 2 · PREMIUM ENVIRONMENT</div>
             <h1 class="hud-title">MAGIC GAME ENGINE</h1>
           </div>
           <button id="btn-hud-hide" class="hud-btn hud-btn-ghost" title="Toggle HUD (H)">Hide</button>
@@ -74,6 +80,10 @@ export class BenchmarkHUD {
           <span data-field="budget">Budget: --</span>
           <span data-field="loadtime">Boot: --</span>
         </div>
+        <div class="hud-status-row">
+          <span data-field="culling">Cull/LOD: --</span>
+          <span data-field="destruct">Props: --</span>
+        </div>
       </div>
 
       <div class="hud-panel hud-top-right">
@@ -94,11 +104,29 @@ export class BenchmarkHUD {
         </div>
 
         <div class="control-group">
-          <label class="control-label">Camera & Resolution</label>
+          <label class="control-label">Time of Day & Weather</label>
+          <div class="select-grid">
+            <select id="select-tod" class="hud-select">
+              ${Object.values(TIME_OF_DAY_PRESETS)
+                .map((t) => `<option value="${t.id}" ${t.id === 'GOLDEN_HOUR' ? 'selected' : ''}>${t.label}</option>`)
+                .join('')}
+            </select>
+            <select id="select-weather" class="hud-select">
+              ${Object.values(WEATHER_PRESETS)
+                .map((w) => `<option value="${w.id}" ${w.id === 'CLEAR_MEADOW' ? 'selected' : ''}>${w.label}</option>`)
+                .join('')}
+            </select>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label class="control-label">Camera, Resolution & Destruction</label>
           <div class="btn-row">
             <button id="btn-cam-cinematic" class="hud-btn active">Cinematic</button>
             <button id="btn-cam-orbit" class="hud-btn">Free Orbit</button>
             <button id="btn-adaptive-res" class="hud-btn active">Adaptive Res: ON</button>
+            <button id="btn-break-prop" class="hud-btn">Break Prop</button>
+            <button id="btn-reset-props" class="hud-btn">Reset Props</button>
           </div>
         </div>
 
@@ -133,6 +161,22 @@ export class BenchmarkHUD {
 
     root.querySelector('#select-gpu-tier').addEventListener('change', (e) => {
       this.callbacks.onTierChange(e.target.value);
+    });
+
+    root.querySelector('#select-tod').addEventListener('change', (e) => {
+      this.callbacks.onTimeOfDayChange?.(e.target.value);
+    });
+
+    root.querySelector('#select-weather').addEventListener('change', (e) => {
+      this.callbacks.onWeatherChange?.(e.target.value);
+    });
+
+    root.querySelector('#btn-break-prop').addEventListener('click', () => {
+      this.callbacks.onBreakProp?.();
+    });
+
+    root.querySelector('#btn-reset-props').addEventListener('click', () => {
+      this.callbacks.onResetProps?.();
     });
 
     root.querySelector('#btn-cam-cinematic').addEventListener('click', () => {
@@ -187,12 +231,18 @@ export class BenchmarkHUD {
     this.root.querySelector('#btn-cam-orbit').classList.toggle('active', mode === 'orbit');
   }
 
-  syncState({ profileId, tierId, backend }) {
+  syncState({ profileId, tierId, backend, timeOfDay, weather }) {
     this.root.querySelectorAll('[data-profile]').forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-profile') === profileId);
     });
     const tierSelect = this.root.querySelector('#select-gpu-tier');
     if (tierSelect && tierId) tierSelect.value = tierId;
+
+    const todSelect = this.root.querySelector('#select-tod');
+    if (todSelect && timeOfDay) todSelect.value = timeOfDay;
+
+    const weatherSelect = this.root.querySelector('#select-weather');
+    if (weatherSelect && weather) weatherSelect.value = weather;
 
     this.root.querySelector('#btn-backend-webgl2').classList.toggle('active', backend === 'webgl2');
     this.root.querySelector('#btn-backend-webgpu').classList.toggle('active', backend === 'webgpu');
@@ -225,6 +275,15 @@ export class BenchmarkHUD {
     const budgetOk = snapshot.budgetCompliance?.withinAppBudget ? 'OK' : 'OVER';
     this.fields.budget.textContent = `Tier: ${snapshot.gpuTier} [${budgetOk}]`;
     this.fields.loadtime.textContent = `Boot: ${snapshot.loadingTimeMs} ms`;
+
+    if (snapshot.culling && this.fields.culling) {
+      const c = snapshot.culling;
+      this.fields.culling.textContent = `Vis: ${c.visibleNodes}/${c.trackedNodes} · LODs: ${c.lodCount}`;
+    }
+    if (snapshot.destruction && this.fields.destruct) {
+      const d = snapshot.destruction;
+      this.fields.destruct.textContent = `Props: ${d.intactCount}/${d.totalDestructibles} · Debris: ${d.activeDebris}`;
+    }
 
     const benchBtn = this.root.querySelector('#btn-run-bench');
     if (snapshot.benchmarkRunning) {

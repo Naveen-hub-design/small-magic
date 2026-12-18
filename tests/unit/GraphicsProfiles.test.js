@@ -21,6 +21,9 @@ describe('GPUBudgets and GraphicsProfiles', () => {
     }
     expect(GRAPHICS_PROFILES.LOW.shadows.mapSize).toBeLessThan(GRAPHICS_PROFILES.ULTRA.shadows.mapSize);
     expect(GRAPHICS_PROFILES.LOW.environment.grassCount).toBeLessThan(GRAPHICS_PROFILES.HIGH.environment.grassCount);
+    expect(GRAPHICS_PROFILES.LOW.environment.waterQuality).toBeLessThan(GRAPHICS_PROFILES.HIGH.environment.waterQuality);
+    expect(GRAPHICS_PROFILES.LOW.textureResolutionScale).toBeLessThanOrEqual(GRAPHICS_PROFILES.MEDIUM.textureResolutionScale);
+    expect(GRAPHICS_PROFILES.MEDIUM.textureResolutionScale).toBeLessThanOrEqual(GRAPHICS_PROFILES.HIGH.textureResolutionScale);
   });
 
   it('never assumes ambiguous RTX 3050 strings have 6GB VRAM', () => {

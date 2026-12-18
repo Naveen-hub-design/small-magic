@@ -60,13 +60,16 @@ export async function applyWebGPUNodeMaterials(scene) {
       mat.colorNode = finalSky;
       obj.material.dispose?.();
       obj.material = mat;
-    } else if (obj.name === 'ArcanePondWater') {
+    } else if (obj.name === 'ArcanePondWater' || obj.name === 'ArcaneStreamWater') {
+      const isStream = obj.name === 'ArcaneStreamWater';
       const wave = sin(positionLocal.x.mul(1.1).add(time.mul(1.6)))
         .mul(0.025)
         .add(cos(positionLocal.z.mul(1.3).sub(time.mul(1.4))).mul(0.02));
       const displaced = vec3(positionLocal.x, positionLocal.y.add(wave), positionLocal.z);
 
-      const radial = clamp(length(positionLocal.xz.div(vec2(11.4, 9.4))), 0.0, 1.0);
+      const radial = isStream
+        ? clamp(length(positionLocal.xz.div(vec2(9.2, 2.3))), 0.0, 1.0)
+        : clamp(length(positionLocal.xz.div(vec2(11.4, 9.4))), 0.0, 1.0);
       const depthFactor = smoothstep(0.96, 0.22, radial);
       const viewDir = normalize(cameraPosition.sub(positionWorld));
       const fresnel = clamp(pow(float(1.0).sub(max(viewDir.y, 0.0)), 3.6).mul(0.75).add(0.18), 0.0, 0.94);
@@ -87,9 +90,9 @@ export async function applyWebGPUNodeMaterials(scene) {
       mat.opacityNode = mix(0.48, 0.88, depthFactor).mul(smoothstep(1.0, 0.86, radial));
       obj.material.dispose?.();
       obj.material = mat;
-    } else if (obj.name === 'EnvironmentalArcaneMotes') {
+    } else if (obj.name === 'EnvironmentalArcaneMotes' || obj.name === 'PooledAmbientDust') {
       const aPhase = attribute('aPhase', 'float');
-      const aColor = attribute('aColor', 'vec3');
+      const aColor = obj.name === 'PooledAmbientDust' ? color('#ffedb8') : attribute('aColor', 'vec3');
       const dy = mod(time.mul(0.35).add(aPhase), 3.2).sub(1.4);
       const dx = sin(time.mul(0.85).add(aPhase)).mul(0.45);
       const dz = cos(time.mul(0.72).add(aPhase.mul(1.3))).mul(0.45);
@@ -100,8 +103,17 @@ export async function applyWebGPUNodeMaterials(scene) {
         blending: THREE.AdditiveBlending
       });
       mat.positionNode = positionLocal.add(vec3(dx, dy, dz));
-      mat.colorNode = aColor.mul(1.35);
-      mat.opacityNode = clamp(sin(time.mul(2.2).add(aPhase.mul(3.0))).mul(0.4).add(0.5), 0.15, 0.85);
+      mat.colorNode = aColor.mul(1.25);
+      mat.opacityNode = clamp(sin(time.mul(2.2).add(aPhase.mul(3.0))).mul(0.4).add(0.45), 0.12, 0.8);
+      obj.material.dispose?.();
+      obj.material = mat;
+    } else if (obj.name === 'PooledWeatherRain') {
+      const mat = new webgpu.LineBasicNodeMaterial({
+        transparent: true,
+        depthWrite: false
+      });
+      mat.colorNode = color('#b8d8f5');
+      mat.opacityNode = float(0.35);
       obj.material.dispose?.();
       obj.material = mat;
     }

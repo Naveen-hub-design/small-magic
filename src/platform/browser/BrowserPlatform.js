@@ -55,6 +55,18 @@ export class BrowserPlatform {
       onAdaptiveToggle: (enabled) => {
         this.engine?.setAdaptiveResolutionEnabled(enabled);
       },
+      onTimeOfDayChange: (presetId) => {
+        this.engine?.setTimeOfDay(presetId);
+      },
+      onWeatherChange: (presetId) => {
+        this.engine?.setWeather(presetId);
+      },
+      onBreakProp: () => {
+        this.engine?.triggerDestruction();
+      },
+      onResetProps: () => {
+        this.engine?.resetDestructibles();
+      },
       onRunBenchmark: async () => {
         if (!this.engine) return;
         const result = await this.engine.runBenchmark(5);
@@ -124,6 +136,10 @@ export class BrowserPlatform {
     };
     window.addEventListener('keydown', this._keyHandler);
 
+    this.canvas.addEventListener('click', (e) => {
+      this.engine?.handlePointerClick(e.clientX, e.clientY);
+    });
+
     // Expose deterministic QA bridge for Playwright & developer telemetry
     window.__MAGIC_ENGINE__ = {
       getDiagnostics: () => this.engine.getEngineDiagnostics(),
@@ -139,7 +155,28 @@ export class BrowserPlatform {
       setCameraMode: (mode) => {
         this.engine.setCameraMode(mode);
         this.hud.setCameraModeActive(mode);
-      }
+      },
+      setTimeOfDay: (presetId, immediate = true) => {
+        this.engine.setTimeOfDay(presetId, immediate);
+        this.hud.syncState({
+          profileId: this.engine.profile.id,
+          tierId: this.engine.gpuTier.id,
+          backend: this.engine.rendererAdapter.backend,
+          timeOfDay: presetId
+        });
+      },
+      setWeather: (presetId, immediate = true) => {
+        this.engine.setWeather(presetId, immediate);
+        this.hud.syncState({
+          profileId: this.engine.profile.id,
+          tierId: this.engine.gpuTier.id,
+          backend: this.engine.rendererAdapter.backend,
+          weather: presetId
+        });
+      },
+      triggerDestruction: () => this.engine.triggerDestruction(),
+      resetDestructibles: () => this.engine.resetDestructibles(),
+      triggerWaterRipple: (x, z, strength) => this.engine.triggerWaterRipple(x, z, strength)
     };
 
     this.engine.start();

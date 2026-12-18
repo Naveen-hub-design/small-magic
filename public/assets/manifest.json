@@ -1,0 +1,586 @@
+{
+  "version": "2.0.0",
+  "generatedAt": "2026-12-18T18:59:39.160Z",
+  "compression": {
+    "geometry": "EXT_meshopt_compression (QUANTIZE)",
+    "textures": "KHR_texture_basisu (KTX2 Basis Universal + Zstd)"
+  },
+  "assets": [
+    {
+      "id": "arcane_waystone_arch",
+      "category": "hero",
+      "sourcePath": "assets/source/hero/arcane_waystone_arch.glb",
+      "compressedPath": "public/assets/compressed/hero/arcane_waystone_arch.glb",
+      "runtimeUrl": "./assets/compressed/hero/arcane_waystone_arch.glb",
+      "ktx2Textures": [
+        "public/assets/textures/runic_stone_512_albedo.ktx2",
+        "public/assets/textures/runic_stone_512_normal.ktx2",
+        "public/assets/textures/runic_stone_512_orm.ktx2",
+        "public/assets/textures/runic_stone_512_emissive.ktx2"
+      ],
+      "sourceBytes": 812352,
+      "compressedBytes": 713408,
+      "compressionRatio": 0.878,
+      "bounds": {
+        "min": [
+          -1.675,
+          0,
+          -0.325
+        ],
+        "max": [
+          1.675,
+          4.46,
+          0.325
+        ]
+      },
+      "lods": [
+        {
+          "level": 0,
+          "name": "Waystone_LOD0",
+          "triangles": 860
+        },
+        {
+          "level": 1,
+          "name": "Waystone_LOD1",
+          "triangles": 480
+        },
+        {
+          "level": 2,
+          "name": "Waystone_LOD2",
+          "triangles": 240
+        }
+      ],
+      "textures": [
+        {
+          "name": "runic_stone_512_albedo",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "runic_stone_512_normal",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "runic_stone_512_orm",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "runic_stone_512_emissive",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        }
+      ],
+      "license": {
+        "spdx": "CC0-1.0",
+        "origin": "Original Magic Game Engine Asset",
+        "author": "Magic Game Engine Procedural Pipeline"
+      }
+    },
+    {
+      "id": "sanctum_obelisk",
+      "category": "hero",
+      "sourcePath": "assets/source/hero/sanctum_obelisk.glb",
+      "compressedPath": "public/assets/compressed/hero/sanctum_obelisk.glb",
+      "runtimeUrl": "./assets/compressed/hero/sanctum_obelisk.glb",
+      "ktx2Textures": [
+        "public/assets/textures/runic_stone_512_albedo.ktx2",
+        "public/assets/textures/runic_stone_512_normal.ktx2",
+        "public/assets/textures/runic_stone_512_orm.ktx2",
+        "public/assets/textures/runic_stone_512_emissive.ktx2"
+      ],
+      "sourceBytes": 815912,
+      "compressedBytes": 718776,
+      "compressionRatio": 0.881,
+      "bounds": {
+        "min": [
+          -0.95,
+          0,
+          -0.95
+        ],
+        "max": [
+          0.95,
+          3.93,
+          0.95
+        ]
+      },
+      "lods": [
+        {
+          "level": 0,
+          "name": "Obelisk_LOD0",
+          "triangles": 864
+        },
+        {
+          "level": 1,
+          "name": "Obelisk_LOD1",
+          "triangles": 469
+        },
+        {
+          "level": 2,
+          "name": "Obelisk_LOD2",
+          "triangles": 239
+        }
+      ],
+      "textures": [
+        {
+          "name": "runic_stone_512_albedo",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "runic_stone_512_normal",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "runic_stone_512_orm",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "runic_stone_512_emissive",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        }
+      ],
+      "license": {
+        "spdx": "CC0-1.0",
+        "origin": "Original Magic Game Engine Asset",
+        "author": "Magic Game Engine Procedural Pipeline"
+      }
+    },
+    {
+      "id": "bridge_lantern_post",
+      "category": "standard",
+      "sourcePath": "assets/source/standard/bridge_lantern_post.glb",
+      "compressedPath": "public/assets/compressed/standard/bridge_lantern_post.glb",
+      "runtimeUrl": "./assets/compressed/standard/bridge_lantern_post.glb",
+      "ktx2Textures": [
+        "public/assets/textures/oak_iron_256_albedo.ktx2",
+        "public/assets/textures/oak_iron_256_normal.ktx2",
+        "public/assets/textures/oak_iron_256_orm.ktx2"
+      ],
+      "sourceBytes": 193332,
+      "compressedBytes": 108068,
+      "compressionRatio": 0.559,
+      "bounds": {
+        "min": [
+          -0.32,
+          0,
+          -0.32
+        ],
+        "max": [
+          0.8,
+          3.15,
+          0.32
+        ]
+      },
+      "lods": [
+        {
+          "level": 0,
+          "name": "Lantern_LOD0",
+          "triangles": 540
+        },
+        {
+          "level": 1,
+          "name": "Lantern_LOD1",
+          "triangles": 302
+        },
+        {
+          "level": 2,
+          "name": "Lantern_LOD2",
+          "triangles": 151
+        }
+      ],
+      "textures": [
+        {
+          "name": "oak_iron_256_albedo",
+          "width": 256,
+          "height": 256,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 0.333
+        },
+        {
+          "name": "oak_iron_256_normal",
+          "width": 256,
+          "height": 256,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 0.333
+        },
+        {
+          "name": "oak_iron_256_orm",
+          "width": 256,
+          "height": 256,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 0.333
+        }
+      ],
+      "license": {
+        "spdx": "CC0-1.0",
+        "origin": "Original Magic Game Engine Asset",
+        "author": "Magic Game Engine Procedural Pipeline"
+      }
+    },
+    {
+      "id": "destructible_crate",
+      "category": "standard",
+      "sourcePath": "assets/source/standard/destructible_crate.glb",
+      "compressedPath": "public/assets/compressed/standard/destructible_crate.glb",
+      "runtimeUrl": "./assets/compressed/standard/destructible_crate.glb",
+      "ktx2Textures": [
+        "public/assets/textures/oak_iron_256_albedo.ktx2",
+        "public/assets/textures/oak_iron_256_normal.ktx2",
+        "public/assets/textures/oak_iron_256_orm.ktx2"
+      ],
+      "sourceBytes": 182264,
+      "compressedBytes": 98176,
+      "compressionRatio": 0.539,
+      "bounds": {
+        "min": [
+          -0.53,
+          -0.02,
+          -0.52
+        ],
+        "max": [
+          0.53,
+          0.98,
+          0.52
+        ]
+      },
+      "lods": [
+        {
+          "level": 0,
+          "name": "Crate_LOD0",
+          "triangles": 384
+        },
+        {
+          "level": 1,
+          "name": "Crate_LOD1",
+          "triangles": 214
+        },
+        {
+          "level": 2,
+          "name": "Crate_LOD2",
+          "triangles": 106
+        }
+      ],
+      "textures": [
+        {
+          "name": "oak_iron_256_albedo",
+          "width": 256,
+          "height": 256,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 0.333
+        },
+        {
+          "name": "oak_iron_256_normal",
+          "width": 256,
+          "height": 256,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 0.333
+        },
+        {
+          "name": "oak_iron_256_orm",
+          "width": 256,
+          "height": 256,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 0.333
+        }
+      ],
+      "license": {
+        "spdx": "CC0-1.0",
+        "origin": "Original Magic Game Engine Asset",
+        "author": "Magic Game Engine Procedural Pipeline"
+      }
+    },
+    {
+      "id": "destructible_urn",
+      "category": "standard",
+      "sourcePath": "assets/source/standard/destructible_urn.glb",
+      "compressedPath": "public/assets/compressed/standard/destructible_urn.glb",
+      "runtimeUrl": "./assets/compressed/standard/destructible_urn.glb",
+      "ktx2Textures": [
+        "public/assets/textures/terracotta_rune_256_albedo.ktx2",
+        "public/assets/textures/terracotta_rune_256_normal.ktx2",
+        "public/assets/textures/terracotta_rune_256_orm.ktx2",
+        "public/assets/textures/terracotta_rune_256_emissive.ktx2"
+      ],
+      "sourceBytes": 250100,
+      "compressedBytes": 110748,
+      "compressionRatio": 0.443,
+      "bounds": {
+        "min": [
+          -0.48,
+          0,
+          -0.48
+        ],
+        "max": [
+          0.48,
+          1.38,
+          0.48
+        ]
+      },
+      "lods": [
+        {
+          "level": 0,
+          "name": "Urn_LOD0",
+          "triangles": 648
+        },
+        {
+          "level": 1,
+          "name": "Urn_LOD1",
+          "triangles": 362
+        },
+        {
+          "level": 2,
+          "name": "Urn_LOD2",
+          "triangles": 180
+        }
+      ],
+      "textures": [
+        {
+          "name": "terracotta_rune_256_albedo",
+          "width": 256,
+          "height": 256,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 0.333
+        },
+        {
+          "name": "terracotta_rune_256_normal",
+          "width": 256,
+          "height": 256,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 0.333
+        },
+        {
+          "name": "terracotta_rune_256_orm",
+          "width": 256,
+          "height": 256,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 0.333
+        },
+        {
+          "name": "terracotta_rune_256_emissive",
+          "width": 256,
+          "height": 256,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 0.333
+        }
+      ],
+      "license": {
+        "spdx": "CC0-1.0",
+        "origin": "Original Magic Game Engine Asset",
+        "author": "Magic Game Engine Procedural Pipeline"
+      }
+    },
+    {
+      "id": "ancient_ruin_column",
+      "category": "environment",
+      "sourcePath": "assets/source/environment/ancient_ruin_column.glb",
+      "compressedPath": "public/assets/compressed/environment/ancient_ruin_column.glb",
+      "runtimeUrl": "./assets/compressed/environment/ancient_ruin_column.glb",
+      "ktx2Textures": [
+        "public/assets/textures/weathered_masonry_256_albedo.ktx2",
+        "public/assets/textures/weathered_masonry_256_normal.ktx2",
+        "public/assets/textures/weathered_masonry_256_orm.ktx2"
+      ],
+      "sourceBytes": 226252,
+      "compressedBytes": 105128,
+      "compressionRatio": 0.465,
+      "bounds": {
+        "min": [
+          -0.575,
+          0,
+          -0.575
+        ],
+        "max": [
+          0.575,
+          3.26,
+          0.575
+        ]
+      },
+      "lods": [
+        {
+          "level": 0,
+          "name": "RuinColumn_LOD0",
+          "triangles": 420
+        },
+        {
+          "level": 1,
+          "name": "RuinColumn_LOD1",
+          "triangles": 234
+        },
+        {
+          "level": 2,
+          "name": "RuinColumn_LOD2",
+          "triangles": 117
+        }
+      ],
+      "textures": [
+        {
+          "name": "weathered_masonry_256_albedo",
+          "width": 256,
+          "height": 256,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 0.333
+        },
+        {
+          "name": "weathered_masonry_256_normal",
+          "width": 256,
+          "height": 256,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 0.333
+        },
+        {
+          "name": "weathered_masonry_256_orm",
+          "width": 256,
+          "height": 256,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 0.333
+        }
+      ],
+      "license": {
+        "spdx": "CC0-1.0",
+        "origin": "Original Magic Game Engine Asset",
+        "author": "Magic Game Engine Procedural Pipeline"
+      }
+    },
+    {
+      "id": "stone_bridge_arch",
+      "category": "environment",
+      "sourcePath": "assets/source/environment/stone_bridge_arch.glb",
+      "compressedPath": "public/assets/compressed/environment/stone_bridge_arch.glb",
+      "runtimeUrl": "./assets/compressed/environment/stone_bridge_arch.glb",
+      "ktx2Textures": [
+        "public/assets/textures/weathered_masonry_512_albedo.ktx2",
+        "public/assets/textures/weathered_masonry_512_normal.ktx2",
+        "public/assets/textures/weathered_masonry_512_orm.ktx2"
+      ],
+      "sourceBytes": 569280,
+      "compressedBytes": 316764,
+      "compressionRatio": 0.556,
+      "bounds": {
+        "min": [
+          -4.15,
+          -0.25,
+          -1.5
+        ],
+        "max": [
+          4.15,
+          1.24,
+          1.5
+        ]
+      },
+      "lods": [
+        {
+          "level": 0,
+          "name": "StoneBridge_LOD0",
+          "triangles": 1136
+        },
+        {
+          "level": 1,
+          "name": "StoneBridge_LOD1",
+          "triangles": 636
+        },
+        {
+          "level": 2,
+          "name": "StoneBridge_LOD2",
+          "triangles": 318
+        }
+      ],
+      "textures": [
+        {
+          "name": "weathered_masonry_512_albedo",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "weathered_masonry_512_normal",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "weathered_masonry_512_orm",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        }
+      ],
+      "license": {
+        "spdx": "CC0-1.0",
+        "origin": "Original Magic Game Engine Asset",
+        "author": "Magic Game Engine Procedural Pipeline"
+      }
+    }
+  ]
+}

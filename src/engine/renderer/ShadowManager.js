@@ -73,6 +73,15 @@ export class ShadowManager {
   }
 
   /**
+   * Updates directional sun offset when Time-of-Day presets shift sun elevation/azimuth.
+   * @param {THREE.Vector3} sunPosition
+   */
+  setSunPosition(sunPosition) {
+    if (!sunPosition) return;
+    this._sunOffset.copy(sunPosition).normalize().multiplyScalar(55);
+  }
+
+  /**
    * Aligns shadow target and sun position to shadow map texel grid around focusPoint.
    * @param {THREE.Vector3} focusPoint
    */

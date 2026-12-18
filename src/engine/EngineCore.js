@@ -12,13 +12,18 @@ import { PostProcessingPipeline } from './renderer/PostProcessingPipeline.js';
 import { ResolutionScaler } from './renderer/ResolutionScaler.js';
 import { PerformanceMonitor } from './renderer/PerformanceMonitor.js';
 import { EnvironmentRenderer } from './renderer/EnvironmentRenderer.js';
+import { CullingSystem } from './renderer/CullingSystem.js';
+import { AssetStreamingManager } from './assets/AssetStreamingManager.js';
+import { WeatherSystem } from './world/WeatherSystem.js';
+import { DestructionSystem } from './physics/DestructionSystem.js';
 import { applyWebGPUNodeMaterials } from './renderer/WebGPUNodeMaterials.js';
-import { BenchmarkSanctumScene } from '../world/BenchmarkSanctumScene.js';
+import { BenchmarkSanctumScene, POND_CENTER, sampleTerrainHeight } from '../world/BenchmarkSanctumScene.js';
 
 /**
- * Core Milestone 1 Engine orchestrator.
+ * Core Engine orchestrator.
  * Owns renderer lifecycle, graphics profile & GPU budget management,
- * scene graph, benchmark loop, and clean shutdown.
+ * asset streaming, culling/LOD, weather, lighting, destruction scaffolding,
+ * benchmark loop, and deterministic shutdown.
  */
 export class EngineCore {
   /**
@@ -56,6 +61,28 @@ export class EngineCore {
     this.lightingManager = new LightingManager(this.scene, this.resourceManager);
     this.shadowManager = null;
     this.environmentRenderer = new EnvironmentRenderer(this.scene, this.resourceManager);
+    this.cullingSystem = new CullingSystem();
+    this.assetStreaming = new AssetStreamingManager({
+      resourceManager: this.resourceManager
+    });
+    this.weatherSystem = new WeatherSystem({
+      scene: this.scene,
+      environmentRenderer: this.environmentRenderer,
+      resourceManager: this.resourceManager,
+      pondCenter: POND_CENTER
+    });
+    this.destructionSystem = new DestructionSystem({
+      scene: this.scene,
+      sampleHeight: sampleTerrainHeight,
+      onImpact: (pos) => {
+        // Trigger pond ripple if impact occurs close to water edge
+        const distPond = Math.hypot(pos.x - POND_CENTER.x, pos.z - POND_CENTER.z);
+        if (distPond < POND_CENTER.radiusX + 4.5) {
+          this.environmentRenderer.triggerWaterRipple(pos.x, pos.z, 1.0);
+        }
+      }
+    });
+
     this.resolutionScaler = new ResolutionScaler();
     this.performanceMonitor = new PerformanceMonitor({ windowSize: 300 });
     this.world = null;
@@ -73,6 +100,9 @@ export class EngineCore {
     this._camLookTmp = new THREE.Vector3();
     this._shadowFocus = new THREE.Vector3(0, 0, 0);
     this._hudAccumulator = 0;
+    this._streamingCheckAccum = 0;
+    this._raycaster = new THREE.Raycaster();
+    this._ndcTmp = new THREE.Vector2();
     this.bootTimings = {};
   }
 
@@ -115,14 +145,17 @@ export class EngineCore {
       if (this.onContextEvent) this.onContextEvent('restored');
     });
 
-    // Lighting, Environment & World Setup
+    const nativeRenderer = this.rendererAdapter.getNativeRenderer();
+    this.assetStreaming.attachRenderer(nativeRenderer);
+
     const tEnv0 = performance.now();
     const { sunLight } = this.lightingManager.initializeDefaults();
     this.shadowManager = new ShadowManager(sunLight, this.rendererAdapter);
     this.environmentRenderer.build();
+    this.weatherSystem.build();
+    this.destructionSystem.initialize();
 
     if (this.rendererAdapter.backend === 'webgl2') {
-      const nativeRenderer = this.rendererAdapter.getNativeRenderer();
       this.lightingManager.bakeIndirectEnvironment(nativeRenderer);
 
       this.postProcessing = new PostProcessingPipeline({
@@ -144,15 +177,17 @@ export class EngineCore {
       materialLibrary: this.materialLibrary,
       lightingManager: this.lightingManager,
       environmentRenderer: this.environmentRenderer,
-      resourceManager: this.resourceManager
+      resourceManager: this.resourceManager,
+      cullingSystem: this.cullingSystem,
+      assetStreamingManager: this.assetStreaming,
+      destructionSystem: this.destructionSystem
     });
-    this.world.build();
+    await this.world.build();
     if (this.rendererAdapter.backend === 'webgpu') {
       await applyWebGPUNodeMaterials(this.scene);
     }
     this.bootTimings.worldBuildMs = Number((performance.now() - tWorld0).toFixed(1));
 
-    // Interactive orbit controls (active when switched from cinematic to orbit)
     this.controls = new OrbitControls(this.camera, this.canvas);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.06;
@@ -184,6 +219,7 @@ export class EngineCore {
     this.camera.updateProjectionMatrix();
     this.rendererAdapter.resize(this._logicalWidth, this._logicalHeight, effPixelRatio);
     this.world?.applyProfile(this.profile, this.gpuTier, effPixelRatio);
+    this.weatherSystem?.applyProfile(this.profile, effPixelRatio);
   }
 
   resize(width, height, devicePixelRatio = this._devicePixelRatio) {
@@ -236,6 +272,63 @@ export class EngineCore {
     }
   }
 
+  setTimeOfDay(presetId, immediate = false) {
+    this.lightingManager.setTimeOfDay(presetId, immediate);
+  }
+
+  setWeather(presetId, immediate = false) {
+    this.weatherSystem.setWeather(presetId, immediate);
+  }
+
+  triggerDestruction() {
+    return this.destructionSystem.triggerNextFracture();
+  }
+
+  resetDestructibles() {
+    this.destructionSystem.resetAllProps();
+  }
+
+  triggerWaterRipple(x = POND_CENTER.x, z = POND_CENTER.z, strength = 1.0) {
+    this.environmentRenderer.triggerWaterRipple(x, z, strength);
+  }
+
+  handlePointerClick(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    this._ndcTmp.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1
+    );
+    this._raycaster.setFromCamera(this._ndcTmp, this.camera);
+
+    const targets = [];
+    for (const p of this.destructionSystem.props) {
+      if (p.intact) targets.push(p.object);
+    }
+    for (const w of this.environmentRenderer.waterMeshes) {
+      targets.push(w);
+    }
+    const hits = this._raycaster.intersectObjects(targets, true);
+    if (hits.length === 0) return null;
+
+    const hit = hits[0];
+    let curr = hit.object;
+    while (curr) {
+      if (curr.userData?.destructibleId) {
+        const dir = this._raycaster.ray.direction.clone();
+        this.destructionSystem.fractureProp(curr.userData.destructibleId, dir, 7.5);
+        return { type: 'destructible', id: curr.userData.destructibleId };
+      }
+      curr = curr.parent;
+    }
+
+    if (hit.object.name === 'ArcanePondWater' || hit.object.name === 'ArcaneStreamWater') {
+      this.environmentRenderer.triggerWaterRipple(hit.point.x, hit.point.z, 1.15);
+      return { type: 'water', x: hit.point.x, z: hit.point.z };
+    }
+    return null;
+  }
+
   runBenchmark(durationSeconds = 5) {
     return new Promise((resolve) => {
       this.setCameraMode('cinematic');
@@ -246,7 +339,13 @@ export class EngineCore {
           profile: this.profile.id,
           gpuTier: this.gpuTier.id,
           backend: this.rendererAdapter?.backend ?? 'unknown',
-          fallbackUsed: this.rendererSelection?.fallbackUsed ?? false
+          fallbackUsed: this.rendererSelection?.fallbackUsed ?? false,
+          culling: this.cullingSystem.getStats(),
+          vegetation: this.world?.vegetation.getStats() ?? null,
+          streaming: this.assetStreaming.getStreamingStats(),
+          destruction: this.destructionSystem.getStats(),
+          weather: this.weatherSystem.targetPresetId,
+          timeOfDay: this.lightingManager.currentPresetId
         });
       });
     });
@@ -280,10 +379,30 @@ export class EngineCore {
       this.controls.update();
     }
 
+    this.weatherSystem.update(this._elapsedTime, dt, this.camera.position);
+    const weatherState = this.weatherSystem.getWeatherState();
+
+    this.lightingManager.setWeatherModifiers({
+      sunMultiplier: weatherState.sunMultiplier,
+      magicMultiplier: weatherState.magicMultiplier
+    });
+    this.lightingManager.update(this._elapsedTime, dt);
+    const lightingState = this.lightingManager.getLiveLightingState();
+
+    this.environmentRenderer.syncLightingAndWeather(lightingState, weatherState);
     this.environmentRenderer.update(this._elapsedTime);
-    this.lightingManager.update(this._elapsedTime);
-    this.world?.update(this._elapsedTime, this.camera);
+
+    this.destructionSystem.update(dt);
+    this.world?.update(this._elapsedTime, this.camera, weatherState);
+
+    this.shadowManager?.setSunPosition(lightingState.sunPos);
     this.shadowManager?.update(this._shadowFocus);
+
+    this._streamingCheckAccum += dt;
+    if (this._streamingCheckAccum >= 0.4) {
+      this._streamingCheckAccum = 0;
+      this.assetStreaming.updateStreaming(this.camera.position).catch(() => {});
+    }
 
     const renderStart = performance.now();
     this.rendererAdapter.render(this.scene, this.camera, dt);
@@ -313,6 +432,10 @@ export class EngineCore {
     snapshot.fallbackReason = this.rendererSelection?.fallbackReason ?? null;
     snapshot.benchmarkRunning = this.performanceMonitor.isBenchmarkRunning();
     snapshot.benchmarkProgress = this.performanceMonitor.getBenchmarkProgress();
+    snapshot.timeOfDay = this.lightingManager.currentPresetId;
+    snapshot.weather = this.weatherSystem.targetPresetId;
+    snapshot.culling = this.cullingSystem.getStats();
+    snapshot.destruction = this.destructionSystem.getStats();
 
     this._hudAccumulator += rawDeltaMs;
     if (this.onTelemetry && this._hudAccumulator >= 120) {
@@ -337,6 +460,12 @@ export class EngineCore {
       snapshot: this.performanceMonitor.getSnapshot(),
       bootTimings: { ...this.bootTimings },
       gpuMemoryReport: this.resourceManager.getMemoryReport(),
+      streaming: this.assetStreaming.getStreamingStats(),
+      culling: this.cullingSystem.getStats(),
+      vegetation: this.world?.vegetation.getStats() ?? null,
+      destruction: this.destructionSystem.getStats(),
+      weather: this.weatherSystem.targetPresetId,
+      timeOfDay: this.lightingManager.currentPresetId,
       lastBenchmark: this.performanceMonitor.getLastBenchmarkResult()
     };
   }
@@ -352,6 +481,8 @@ export class EngineCore {
   dispose() {
     this.stop();
     this.controls?.dispose();
+    this.assetStreaming.dispose();
+    this.destructionSystem.dispose();
     this.lightingManager.dispose();
     this.resourceManager.disposeAll();
     this.rendererAdapter?.dispose();

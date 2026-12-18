@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { VegetationSystem } from '../engine/world/VegetationSystem.js';
 
 function hash(x, z) {
   const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453123;
@@ -37,12 +38,15 @@ function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
-// Landmark coordinates (kept strictly separated so nothing overhangs the pond)
-const POND_CENTER = Object.freeze({ x: 15.8, z: -13.2, radiusX: 11.4, radiusZ: 9.4, waterY: -0.38 });
-const COTTAGE_POS = Object.freeze({ x: -14.8, z: 10.6 });
+// Landmark coordinates (kept strictly separated so every structure sits solidly on terrain)
+export const POND_CENTER = Object.freeze({ x: 15.8, z: -13.2, radiusX: 11.4, radiusZ: 9.4, waterY: -0.38 });
+export const COTTAGE_POS = Object.freeze({ x: -14.8, z: 10.6 });
+export const BRIDGE_POS = Object.freeze({ x: 15.8, z: 4.2 });
 
 /**
- * Deterministic heightfield for the Arcane Meadow Sanctum benchmark scene.
+ * Deterministic heightfield for the Milestone 2 Arcane Meadow Sanctum environment.
+ * Carves the arcane pond basin and its southward outflow brook channel under the arched stone bridge,
+ * while leveling plazas for the central Sanctum, Wizard Cottage, and Eastern Waystone Shrine.
  */
 export function sampleTerrainHeight(x, z) {
   const distCenter = Math.hypot(x, z);
@@ -50,14 +54,28 @@ export function sampleTerrainHeight(x, z) {
   const microRoll = (fbm(x * 0.09, z * 0.09) - 0.5) * 0.55;
 
   // Outer valley rim rises smoothly beyond 32m
-  const rim = smoothstep(32, 68, distCenter) * 9.8;
+  const rim = smoothstep(32, 68, distCenter) * 10.5;
   let h = baseHills + microRoll + rim;
 
-  // Flatten central Arcane Sanctum plaza at (0, 0) with wide solid margin
+  // Flatten central Arcane Sanctum plaza at (0, 0)
   const sanctumBlend = 1.0 - smoothstep(8.2, 13.8, distCenter);
   h = h * (1.0 - sanctumBlend) + 0.35 * sanctumBlend;
 
-  // Carve Arcane Pond basin safely clear of the sanctum foundation
+  // Level terraced knoll for Wizard's Hamlet Cottage
+  const cottageDist = Math.hypot(x - COTTAGE_POS.x, z - COTTAGE_POS.z);
+  const cottageBlend = 1.0 - smoothstep(5.2, 10.2, cottageDist);
+  h = h * (1.0 - cottageBlend) + 1.1 * cottageBlend;
+
+  // Flatten bridge abutment approaches & Eastern Shrine terrace
+  const bridgeAbutmentW = Math.hypot(x - 10.5, z - 4.2);
+  const bridgeAbutmentE = Math.hypot(x - 21.8, z - 4.2);
+  const abutBlend = Math.max(
+    1.0 - smoothstep(2.4, 5.5, bridgeAbutmentW),
+    1.0 - smoothstep(3.2, 7.2, bridgeAbutmentE)
+  );
+  h = h * (1.0 - abutBlend) + 0.25 * abutBlend;
+
+  // Carve Arcane Pond basin
   const pondDist = Math.hypot(
     (x - POND_CENTER.x) / (POND_CENTER.radiusX + 1.2),
     (z - POND_CENTER.z) / (POND_CENTER.radiusZ + 1.2)
@@ -65,76 +83,19 @@ export function sampleTerrainHeight(x, z) {
   const pondCarve = 1.0 - smoothstep(0.45, 1.02, pondDist);
   h = h * (1.0 - pondCarve) + (-1.9) * pondCarve;
 
-  // Level terraced knoll for Wizard's Hamlet Cottage
-  const cottageDist = Math.hypot(x - COTTAGE_POS.x, z - COTTAGE_POS.z);
-  const cottageBlend = 1.0 - smoothstep(5.0, 10.0, cottageDist);
-  h = h * (1.0 - cottageBlend) + 1.1 * cottageBlend;
+  // Carve southward outflow brook under the Stone Bridge (x ≈ 15.8, z ∈ [-5, 13.5])
+  if (z >= -5.8 && z <= 14.2) {
+    const channelHalfWidth = 2.45;
+    const dx = Math.abs(x - BRIDGE_POS.x);
+    const zFade =
+      smoothstep(-5.8, -2.5, z) * (1.0 - smoothstep(10.5, 14.2, z));
+    const channelBlend = (1.0 - smoothstep(0.95, channelHalfWidth + 1.4, dx)) * zFade;
+    h = h * (1.0 - channelBlend) + (-1.28) * channelBlend;
+  }
 
   return h;
 }
 
-function createTaperedBranchGeometry(points, startRadius, endRadius, tubularSegments = 16, radialSegments = 8) {
-  const curve = new THREE.CatmullRomCurve3(points);
-  const frames = curve.computeFrenetFrames(tubularSegments, false);
-  const positions = [];
-  const normals = [];
-  const uvs = [];
-  const indices = [];
-
-  const vertex = new THREE.Vector3();
-  const normal = new THREE.Vector3();
-
-  for (let i = 0; i <= tubularSegments; i += 1) {
-    const u = i / tubularSegments;
-    const P = curve.getPointAt(u);
-    const N = frames.normals[i];
-    const B = frames.binormals[i];
-    const radius = startRadius + (endRadius - startRadius) * u;
-
-    for (let j = 0; j <= radialSegments; j += 1) {
-      const v = (j / radialSegments) * Math.PI * 2;
-      const sin = Math.sin(v);
-      const cos = -Math.cos(v);
-
-      normal.x = cos * N.x + sin * B.x;
-      normal.y = cos * N.y + sin * B.y;
-      normal.z = cos * N.z + sin * B.z;
-      normal.normalize();
-
-      const flare = u < 0.2 ? 1.0 + Math.sin(v * 5.0) * 0.22 * (1.0 - u / 0.2) : 1.0;
-      const r = radius * flare;
-
-      vertex.x = P.x + r * normal.x;
-      vertex.y = P.y + r * normal.y;
-      vertex.z = P.z + r * normal.z;
-
-      positions.push(vertex.x, vertex.y, vertex.z);
-      normals.push(normal.x, normal.y, normal.z);
-      uvs.push(j / radialSegments, u * 3.0);
-    }
-  }
-
-  for (let j = 1; j <= tubularSegments; j += 1) {
-    for (let i = 1; i <= radialSegments; i += 1) {
-      const a = (radialSegments + 1) * (j - 1) + (i - 1);
-      const b = (radialSegments + 1) * j + (i - 1);
-      const c = (radialSegments + 1) * j + i;
-      const d = (radialSegments + 1) * (j - 1) + i;
-      indices.push(a, b, d, b, c, d);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  return geo;
-}
-
-/**
- * Organic weathered boulder geometry with vertex-colored mossy top shading and smooth normals.
- */
 function createSculptedBoulderGeometry(seed, detail = 2, radius = 1) {
   let geo = new THREE.IcosahedronGeometry(radius, detail);
   geo.deleteAttribute('normal');
@@ -174,13 +135,9 @@ function createSculptedBoulderGeometry(seed, detail = 2, radius = 1) {
   return geo;
 }
 
-/**
- * Organically lumpy leafy foliage cluster with smooth normals, canopy AO & sunlit tip gradient.
- */
-function createLeafyCanopyCluster(radius, detail, seed, darkHex, midHex, tipHex) {
-  let geo = new THREE.IcosahedronGeometry(radius, detail);
+function createCliffOutcropGeometry(seed, width, height, depth) {
+  let geo = new THREE.DodecahedronGeometry(1, 2);
   geo.deleteAttribute('normal');
-  geo.deleteAttribute('uv');
   geo = mergeVertices(geo, 1e-4);
 
   const pos = geo.attributes.position;
@@ -188,28 +145,25 @@ function createLeafyCanopyCluster(radius, detail, seed, darkHex, midHex, tipHex)
     const x = pos.getX(i);
     const y = pos.getY(i);
     const z = pos.getZ(i);
-    const lump = fbm(x * 1.1 + seed, z * 1.1 + y * 0.9 - seed);
-    const ruffle = Math.sin(x * 3.8 + seed) * Math.cos(z * 3.5 - seed) * 0.055;
-    const scale = 0.84 + lump * 0.34 + ruffle;
-    pos.setXYZ(i, x * scale, y * scale * 0.86, z * scale);
+    const strata = Math.sin(y * 7.5 + seed) * 0.08;
+    const n = fbm(x * 1.4 + seed, z * 1.4 - seed);
+    const s = 0.8 + n * 0.4 + strata;
+    pos.setXYZ(i, x * width * s * 0.5, (y + 0.35) * height * 0.55 * s, z * depth * s * 0.5);
   }
   geo.computeVertexNormals();
 
+  const norm = geo.attributes.normal;
   const colors = new Float32Array(pos.count * 3);
-  const darkCol = new THREE.Color(darkHex);
-  const midCol = new THREE.Color(midHex);
-  const tipCol = new THREE.Color(tipHex);
+  const cliffBase = new THREE.Color('#6f747a');
+  const cliffLedge = new THREE.Color('#9fa4a8');
+  const mossCap = new THREE.Color('#5a8b42');
   const tmp = new THREE.Color();
 
   for (let i = 0; i < pos.count; i += 1) {
-    const yNorm = Math.max(0, Math.min(1, (pos.getY(i) / (radius * 0.9) + 1) * 0.5));
-    const n = fbm(pos.getX(i) * 1.4 + seed, pos.getZ(i) * 1.4 - seed);
-    if (yNorm < 0.5) {
-      tmp.copy(darkCol).lerp(midCol, yNorm * 2.0);
-    } else {
-      tmp.copy(midCol).lerp(tipCol, (yNorm - 0.5) * 2.0);
-    }
-    tmp.multiplyScalar(0.84 + n * 0.28);
+    const ny = norm.getY(i);
+    const py = pos.getY(i);
+    tmp.copy(cliffBase).lerp(cliffLedge, smoothstep(-0.2 * height, 0.4 * height, py));
+    tmp.lerp(mossCap, smoothstep(0.55, 0.88, ny) * 0.78);
     colors[i * 3] = tmp.r;
     colors[i * 3 + 1] = tmp.g;
     colors[i * 3 + 2] = tmp.b;
@@ -219,112 +173,7 @@ function createLeafyCanopyCluster(radius, detail, seed, darkHex, midHex, tipHex)
 }
 
 /**
- * 4-blade fanned curved grass tuft cluster with root-to-tip shading gradient.
- * Renders 4× denser lush meadow coverage per instanced draw call.
- */
-function createGrassTuftGeometry() {
-  const bladeConfigs = [
-    { ox: -0.06, oz: -0.04, yaw: 0.2, height: 0.72, bend: 0.19, width: 0.052 },
-    { ox: 0.08, oz: -0.02, yaw: 2.1, height: 0.58, bend: 0.16, width: 0.048 },
-    { ox: -0.02, oz: 0.08, yaw: 3.9, height: 0.65, bend: 0.21, width: 0.05 },
-    { ox: 0.04, oz: 0.06, yaw: 5.2, height: 0.48, bend: 0.14, width: 0.044 }
-  ];
-
-  const segments = 3;
-  const positions = [];
-  const normals = [];
-  const uvs = [];
-  const colors = [];
-  const indices = [];
-
-  const rootCol = new THREE.Color('#2a5923');
-  const tipCol = new THREE.Color('#84c852');
-  const tmp = new THREE.Color();
-
-  let baseVert = 0;
-  for (const b of bladeConfigs) {
-    const cosY = Math.cos(b.yaw);
-    const sinY = Math.sin(b.yaw);
-
-    for (let i = 0; i <= segments; i += 1) {
-      const t = i / segments;
-      const w = b.width * (1.0 - t * 0.94);
-      const y = t * b.height;
-      const zCurve = t * t * b.bend;
-
-      const lx0 = -w;
-      const lx1 = w;
-      const wx0 = b.ox + lx0 * cosY - zCurve * sinY;
-      const wz0 = b.oz + lx0 * sinY + zCurve * cosY;
-      const wx1 = b.ox + lx1 * cosY - zCurve * sinY;
-      const wz1 = b.oz + lx1 * sinY + zCurve * cosY;
-
-      positions.push(wx0, y, wz0, wx1, y, wz1);
-      const nx = -sinY * 0.85;
-      const nz = cosY * 0.85;
-      normals.push(nx, 0.52, nz, nx, 0.52, nz);
-      uvs.push(0, t, 1, t);
-
-      tmp.copy(rootCol).lerp(tipCol, Math.pow(t, 0.85));
-      colors.push(tmp.r, tmp.g, tmp.b, tmp.r, tmp.g, tmp.b);
-
-      if (i < segments) {
-        const v0 = baseVert + i * 2;
-        indices.push(v0, v0 + 1, v0 + 2, v0 + 1, v0 + 3, v0 + 2);
-      }
-    }
-    baseVert += (segments + 1) * 2;
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geo.setIndex(indices);
-  return geo;
-}
-
-/**
- * Cupped 5-petal wildflower blossom geometry (no flat diamond squares).
- */
-function createWildflowerHeadGeometry() {
-  const positions = [];
-  const normals = [];
-  const indices = [];
-  const petals = 5;
-  const rInner = 0.032;
-  const rOuter = 0.125;
-
-  // Center disc apex
-  positions.push(0, 0.02, 0);
-  normals.push(0, 1, 0);
-
-  let idx = 1;
-  for (let i = 0; i < petals; i += 1) {
-    const a = (i / petals) * Math.PI * 2;
-    const aL = a - 0.36;
-    const aR = a + 0.36;
-
-    positions.push(Math.cos(aL) * rInner, 0.01, Math.sin(aL) * rInner);
-    positions.push(Math.cos(a) * rOuter, 0.055, Math.sin(a) * rOuter);
-    positions.push(Math.cos(aR) * rInner, 0.01, Math.sin(aR) * rInner);
-
-    normals.push(0, 1, 0, 0, 0.9, 0.2, 0, 1, 0);
-    indices.push(0, idx, idx + 1, 0, idx + 1, idx + 2);
-    idx += 3;
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-/**
- * Milestone 1 Benchmark Environment: "Arcane Meadow Sanctum"
+ * Milestone 2 Benchmark Environment: "Arcane Meadow Sanctum"
  */
 export class BenchmarkSanctumScene {
   /**
@@ -333,7 +182,10 @@ export class BenchmarkSanctumScene {
    *   materialLibrary: import('../engine/renderer/MaterialLibrary.js').MaterialLibrary,
    *   lightingManager: import('../engine/renderer/LightingManager.js').LightingManager,
    *   environmentRenderer: import('../engine/renderer/EnvironmentRenderer.js').EnvironmentRenderer,
-   *   resourceManager: import('../engine/renderer/GPUResourceManager.js').GPUResourceManager
+   *   resourceManager: import('../engine/renderer/GPUResourceManager.js').GPUResourceManager,
+   *   cullingSystem: import('../engine/renderer/CullingSystem.js').CullingSystem,
+   *   assetStreamingManager: import('../engine/assets/AssetStreamingManager.js').AssetStreamingManager,
+   *   destructionSystem: import('../engine/physics/DestructionSystem.js').DestructionSystem
    * }} deps
    */
   constructor(deps) {
@@ -342,37 +194,46 @@ export class BenchmarkSanctumScene {
     this.lighting = deps.lightingManager;
     this.envRenderer = deps.environmentRenderer;
     this.resourceManager = deps.resourceManager;
+    this.culling = deps.cullingSystem;
+    this.streaming = deps.assetStreamingManager;
+    this.destruction = deps.destructionSystem;
 
     this.root = new THREE.Group();
     this.root.name = 'ArcaneMeadowSanctum';
     this.scene.add(this.root);
 
-    this.lodObjects = [];
+    this.vegetation = new VegetationSystem({
+      parent: this.root,
+      materialLibrary: this.materials,
+      cullingSystem: this.culling,
+      sampleHeight: sampleTerrainHeight,
+      exclusions: (x, z) => this._isFoliageExcluded(x, z)
+    });
+
     this.animatedAstrolabe = null;
     this.coreCrystal = null;
     this.orbitingWisps = [];
-    this.grassMesh = null;
-    this.flowerMesh = null;
+    this.floatingRunes = [];
     this.particleSystem = null;
-
-    this._grassShaderUniforms = { uTime: { value: 0 } };
-    this._foliageShaderUniforms = { uTime: { value: 0 } };
-    this._particleUniforms = { uTime: { value: 0 }, uPixelRatio: { value: 1 } };
-    this._maxGrass = 10000;
-    this._maxFlowers = 900;
+    this._particleUniforms = {
+      uTime: { value: 0 },
+      uPixelRatio: { value: 1 },
+      uWind: { value: new THREE.Vector2(0.85, 0.52) }
+    };
     this._maxParticles = 720;
+    this.shoreBoulders = [];
 
-    // Sweeping unobstructed showcase loop framing sanctum, pond, and wizard cottage cleanly
+    // Sweeping unobstructed showcase loop framing Sanctum, Wizard Cottage, Arched Stone Bridge, Brook, and Ruins
     this.cinematicCurve = new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(21.5, 7.2, 16.5),
-        new THREE.Vector3(25.0, 5.4, -2.5),
-        new THREE.Vector3(20.5, 6.6, -21.5),
-        new THREE.Vector3(-1.5, 7.6, -21.0),
-        new THREE.Vector3(-19.0, 6.4, -8.5),
-        new THREE.Vector3(-22.5, 5.8, 17.0),
-        new THREE.Vector3(-5.5, 5.4, 19.5),
-        new THREE.Vector3(10.5, 6.2, 20.5)
+        new THREE.Vector3(24.0, 8.2, 18.5),
+        new THREE.Vector3(31.5, 6.8, 3.0),
+        new THREE.Vector3(26.5, 6.4, -17.5),
+        new THREE.Vector3(4.5, 7.6, -24.5),
+        new THREE.Vector3(-19.5, 6.4, -13.0),
+        new THREE.Vector3(-23.5, 6.0, 17.5),
+        new THREE.Vector3(-6.0, 5.4, 20.5),
+        new THREE.Vector3(11.5, 6.5, 20.5)
       ],
       true
     );
@@ -380,34 +241,218 @@ export class BenchmarkSanctumScene {
     this.lookAtCurve = new THREE.CatmullRomCurve3(
       [
         new THREE.Vector3(0, 3.0, 0),
-        new THREE.Vector3(6.5, 1.5, -6.5),
-        new THREE.Vector3(7.0, 1.8, -5.0),
-        new THREE.Vector3(0, 3.1, 0),
-        new THREE.Vector3(-7.0, 2.7, 5.0),
-        new THREE.Vector3(-11.5, 3.0, 8.2),
-        new THREE.Vector3(-2.5, 3.0, 1.5),
-        new THREE.Vector3(0, 3.0, 0)
+        new THREE.Vector3(13.5, 1.5, 2.5),
+        new THREE.Vector3(12.5, 1.2, -9.5),
+        new THREE.Vector3(-1.5, 2.8, -6.5),
+        new THREE.Vector3(-6.5, 2.6, 3.5),
+        new THREE.Vector3(-12.5, 3.0, 8.6),
+        new THREE.Vector3(-2.5, 2.9, 1.5),
+        new THREE.Vector3(4.5, 2.4, 1.0)
       ],
       true
     );
   }
 
-  build() {
+  _isFoliageExcluded(x, z) {
+    if (Math.hypot(x, z) < 8.4) return true;
+    if (Math.hypot(x - COTTAGE_POS.x, z - COTTAGE_POS.z) < 5.3) return true;
+    if (
+      Math.hypot(
+        (x - POND_CENTER.x) / (POND_CENTER.radiusX + 0.8),
+        (z - POND_CENTER.z) / (POND_CENTER.radiusZ + 0.8)
+      ) < 1.04
+    ) {
+      return true;
+    }
+    // Exclude outflow brook & arched bridge corridor
+    if (z >= -5.5 && z <= 13.5 && Math.abs(x - BRIDGE_POS.x) < 3.1) return true;
+    if (Math.hypot(x - BRIDGE_POS.x, z - BRIDGE_POS.z) < 5.4) return true;
+    // Exclude eastern shrine clearing
+    if (Math.hypot(x - 25.2, z - 4.8) < 3.2) return true;
+    return false;
+  }
+
+  async build() {
     this._buildTerrain();
-    this._buildPondAndSteppingStones();
+    this._buildPondStreamAndStones();
+    this._buildSteppedPathways();
     this._buildArcaneSanctum();
     this._buildWizardHamletCottage();
-    this._buildAncientTrees();
-    this._buildPerimeterBoulders();
-    this._buildMeadowGrassAndFlowers();
+    this._buildCliffOutcropsAndBoulders();
+
+    this.vegetation.buildTrees([
+      { x: -16.5, z: -18.5, scale: 1.18, gold: false, type: 'oak' },
+      { x: 29.8, z: 12.2, scale: 1.24, gold: true, type: 'oak' },
+      { x: -27.0, z: -2.0, scale: 1.1, gold: false, type: 'pine' },
+      { x: 11.2, z: 23.5, scale: 1.18, gold: false, type: 'oak' },
+      { x: 29.2, z: -20.5, scale: 1.25, gold: true, type: 'oak' },
+      { x: -19.5, z: 23.0, scale: 1.12, gold: false, type: 'pine' },
+      { x: -11.5, z: -25.5, scale: 1.15, gold: true, type: 'pine' },
+      { x: 31.8, z: -6.5, scale: 1.18, gold: false, type: 'oak' },
+      { x: 4.5, z: -27.5, scale: 1.22, gold: false, type: 'pine' }
+    ]);
+    this.vegetation.buildMeadowFoliage();
+    this.vegetation.buildShoreReeds(POND_CENTER, this.shoreBoulders);
+
     this._buildArcaneParticles();
+
+    // Load compressed Meshopt + KTX2 GLB Hero, Standard, and Environment assets
+    await this._populateCompressedAssets();
 
     this.resourceManager.trackObjectTree(this.root, 'environment');
   }
 
+  async _populateCompressedAssets() {
+    if (!this.streaming) return;
+
+    await this.streaming.loadManifest();
+
+    const placeLOD = async (assetId, x, z, rotY = 0, scale = 1, yOffset = 0) => {
+      const lod = await this.streaming.instantiateLOD(assetId, {
+        lodDistances: [0, 24, 48]
+      });
+      const y = sampleTerrainHeight(x, z) + yOffset;
+      lod.position.set(x, y, z);
+      lod.rotation.y = rotY;
+      lod.scale.setScalar(scale);
+      this.culling?.registerLOD(lod, 2.0);
+      this.culling?.registerCullable(lod, { center: [x, y + 1.5, z], radius: 3.5 * scale, maxDistance: 120 });
+      this.root.add(lod);
+      return lod;
+    };
+
+    // 1. Environment: Arched Stone Bridge spanning the outflow brook
+    const bridge = await this.streaming.instantiateLOD('stone_bridge_arch', { lodDistances: [0, 28, 56] });
+    bridge.position.set(BRIDGE_POS.x, 0.08, BRIDGE_POS.z);
+    this.culling?.registerLOD(bridge, 2.5);
+    this.culling?.registerCullable(bridge, { center: [BRIDGE_POS.x, 0.6, BRIDGE_POS.z], radius: 5.5, maxDistance: 130 });
+    this.root.add(bridge);
+
+    // 2. Hero Assets: Sanctum Obelisks flanking the plaza & Arcane Waystone Arches
+    await placeLOD('sanctum_obelisk', -6.8, -4.4, 0.55, 1.05, -0.05);
+    await placeLOD('sanctum_obelisk', 7.4, -4.0, -0.45, 1.05, -0.05);
+
+    this.lighting.addAccentLight({
+      name: 'ObeliskRuneLight_W',
+      color: '#34e8ff',
+      intensity: 4.5,
+      distance: 10,
+      position: [-6.8, sampleTerrainHeight(-6.8, -4.4) + 2.8, -4.4],
+      pulseSpeed: 2.7,
+      pulseAmount: 0.25
+    });
+    this.lighting.addAccentLight({
+      name: 'ObeliskRuneLight_E',
+      color: '#34e8ff',
+      intensity: 4.5,
+      distance: 10,
+      position: [7.4, sampleTerrainHeight(7.4, -4.0) + 2.8, -4.0],
+      pulseSpeed: 2.4,
+      pulseAmount: 0.25
+    });
+
+    await placeLOD('arcane_waystone_arch', 25.0, 4.5, Math.PI * 0.5, 1.08, -0.05);
+    await placeLOD('arcane_waystone_arch', -3.5, -16.5, 0.15, 1.05, -0.05);
+
+    // 3. Environment Ruins: Ancient broken fluted columns on the northern ridge
+    const ruinCoords = [
+      [-8.5, -15.8, 0.4, 1.1],
+      [-6.2, -19.2, -0.8, 0.95],
+      [0.2, -19.8, 1.1, 1.08],
+      [3.1, -17.0, 2.1, 0.9]
+    ];
+    for (const [rx, rz, rYaw, rScale] of ruinCoords) {
+      await placeLOD('ancient_ruin_column', rx, rz, rYaw, rScale, -0.06);
+    }
+
+    // Spatial streaming anchor for outer cliff ruin column (loads/unloads on camera approach)
+    const farY = sampleTerrainHeight(33.5, -1.5);
+    this.streaming.registerStreamingAnchor({
+      id: 'ancient_ruin_column',
+      position: [33.5, farY - 0.05, -1.5],
+      loadRadius: 46,
+      unloadRadius: 68,
+      onAttach: (obj) => {
+        obj.rotation.y = 0.7;
+        this.root.add(obj);
+      },
+      onDetach: (obj) => {
+        this.root.remove(obj);
+      }
+    });
+
+    // 4. Standard Assets: Pathway & Bridge Lantern Posts with warm glowing amber crystal bulbs
+    const lanternGlassMat = this.materials.getMaterial('lantern_amber_bulb', () => new THREE.MeshStandardMaterial({
+      color: '#ffdf8c',
+      emissive: '#ff9c2a',
+      emissiveIntensity: 2.2,
+      roughness: 0.2
+    }), 'standard');
+    const lanternGlassGeo = new THREE.OctahedronGeometry(0.14, 0);
+
+    const lanternSpots = [
+      [11.0, 2.1, Math.PI * 0.25],
+      [20.6, 6.2, -Math.PI * 0.75],
+      [-9.2, 8.6, -Math.PI * 0.2],
+      [-7.8, 4.4, Math.PI * 0.35]
+    ];
+    for (let i = 0; i < lanternSpots.length; i += 1) {
+      const [lx, lz, lYaw] = lanternSpots[i];
+      await placeLOD('bridge_lantern_post', lx, lz, lYaw, 1.0, -0.05);
+      const ly = sampleTerrainHeight(lx, lz);
+      const bx = lx + Math.cos(lYaw) * 0.58;
+      const by = ly + 2.66;
+      const bz = lz - Math.sin(lYaw) * 0.58;
+      const bulb = new THREE.Mesh(lanternGlassGeo, lanternGlassMat);
+      bulb.position.set(bx, by, bz);
+      this.root.add(bulb);
+
+      this.lighting.addAccentLight({
+        name: `PathLantern_${i}`,
+        color: '#ffae4d',
+        intensity: 4.2,
+        distance: 11,
+        position: [bx, by, bz],
+        pulseSpeed: 3.6 + i * 0.5,
+        pulseAmount: 0.14
+      });
+    }
+
+    // 5. Standard Destructible Props (Wood Crates & Runic Stone Urns)
+    const crateSpots = [
+      { id: 'cottage_crate_1', x: -17.8, z: 7.4, rot: 0.35 },
+      { id: 'cottage_crate_2', x: -16.9, z: 6.3, rot: -0.25 },
+      { id: 'bridge_crate_3', x: 11.4, z: 6.3, rot: 0.5 }
+    ];
+    for (const c of crateSpots) {
+      const obj = await placeLOD('destructible_crate', c.x, c.z, c.rot, 0.95, -0.02);
+      this.destruction?.registerDestructible({
+        id: c.id,
+        kind: 'wood',
+        object: obj,
+        collider: { shape: 'box', halfExtents: [0.5, 0.5, 0.5], mass: 18, fractureThreshold: 10 }
+      });
+    }
+
+    const urnSpots = [
+      { id: 'ruin_urn_1', x: -5.4, z: -15.4, rot: 0.2 },
+      { id: 'waystone_urn_2', x: 23.6, z: 2.9, rot: 0.8 },
+      { id: 'waystone_urn_3', x: 23.4, z: 6.1, rot: -0.6 }
+    ];
+    for (const u of urnSpots) {
+      const obj = await placeLOD('destructible_urn', u.x, u.z, u.rot, 1.0, -0.02);
+      this.destruction?.registerDestructible({
+        id: u.id,
+        kind: 'stone',
+        object: obj,
+        collider: { shape: 'cylinder', halfExtents: [0.44, 0.7, 0.44], mass: 26, fractureThreshold: 14 }
+      });
+    }
+  }
+
   _buildTerrain() {
     const size = 148;
-    const segs = 152;
+    const segs = 160;
     const geo = new THREE.PlaneGeometry(size, size, segs, segs);
     geo.rotateX(-Math.PI / 2);
 
@@ -420,6 +465,14 @@ export class BenchmarkSanctumScene {
     const sandCol = new THREE.Color('#c9b58a');
     const tmp = new THREE.Color();
 
+    const distToSeg = (px, pz, ax, az, bx, bz) => {
+      const vx = bx - ax;
+      const vz = bz - az;
+      const lenSq = vx * vx + vz * vz;
+      const t = lenSq > 0 ? Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / lenSq)) : 0;
+      return Math.hypot(px - (ax + vx * t), pz - (az + vz * t));
+    };
+
     for (let i = 0; i < pos.count; i += 1) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
@@ -429,23 +482,27 @@ export class BenchmarkSanctumScene {
       const n = fbm(x * 0.08 + 9.2, z * 0.08 - 4.7);
       tmp.copy(meadowCol).lerp(lushCol, smoothstep(0.32, 0.72, n));
 
-      // Sandy pebble bank around Arcane Pond
+      // Sandy pebble bank around Arcane Pond and outflow brook
       const pondDist = Math.hypot(
         (x - POND_CENTER.x) / (POND_CENTER.radiusX + 1.2),
         (z - POND_CENTER.z) / (POND_CENTER.radiusZ + 1.2)
       );
-      const shoreWeight = 1.0 - smoothstep(0.76, 1.12, pondDist);
+      let shoreWeight = 1.0 - smoothstep(0.76, 1.12, pondDist);
+      if (z >= -5.8 && z <= 14.2) {
+        const brookBank = 1.0 - smoothstep(1.8, 3.6, Math.abs(x - BRIDGE_POS.x));
+        shoreWeight = Math.max(shoreWeight, brookBank * 0.85);
+      }
       tmp.lerp(sandCol, shoreWeight * 0.92);
 
-      // Curved worn dirt/stone path from cottage to sanctum plaza
-      const dx = COTTAGE_POS.x;
-      const dz = COTTAGE_POS.z;
-      const pathT = Math.max(0, Math.min(1, (x * dx + z * dz) / (dx * dx + dz * dz)));
-      const px = dx * pathT;
-      const pz = dz * pathT;
-      const distPath = Math.hypot(x - px, z - pz);
-      const pathWeight = 1.0 - smoothstep(1.25, 3.0, distPath);
-      tmp.lerp(pathCol, pathWeight * 0.74);
+      // Worn dirt/cobble pathways: Cottage -> Sanctum -> Stone Bridge -> Eastern Waystone -> Northern Ruins
+      const dPath = Math.min(
+        distToSeg(x, z, COTTAGE_POS.x, COTTAGE_POS.z, 0, 0),
+        distToSeg(x, z, 6.0, 1.5, 11.8, BRIDGE_POS.z),
+        distToSeg(x, z, 19.8, BRIDGE_POS.z, 25.0, 4.5),
+        distToSeg(x, z, 0, -6.5, -3.5, -16.5)
+      );
+      const pathWeight = 1.0 - smoothstep(1.15, 2.75, dPath);
+      tmp.lerp(pathCol, pathWeight * 0.75);
 
       colors[i * 3] = tmp.r;
       colors[i * 3 + 1] = tmp.g;
@@ -474,11 +531,19 @@ export class BenchmarkSanctumScene {
     this.root.add(terrain);
   }
 
-  _buildPondAndSteppingStones() {
+  _buildPondStreamAndStones() {
     this.envRenderer.createArcaneWater({
       center: [POND_CENTER.x, POND_CENTER.waterY, POND_CENTER.z],
       radiusX: POND_CENTER.radiusX,
       radiusZ: POND_CENTER.radiusZ
+    });
+
+    // Outflow brook passing cleanly beneath the Arched Stone Bridge (feathered cleanly out of the pond)
+    this.envRenderer.createArcaneStream({
+      center: [BRIDGE_POS.x, POND_CENTER.waterY - 0.015, 5.2],
+      length: 17.2,
+      width: 4.4,
+      rotationY: Math.PI / 2
     });
 
     const rockSet = this.materials.getNaturalRockSet(1, 1);
@@ -494,18 +559,19 @@ export class BenchmarkSanctumScene {
       vertexColors: true
     }));
 
-    // Organic mossy shoreline boulders
-    const shoreBoulders = [];
     const stoneCount = 14;
     for (let i = 0; i < stoneCount; i += 1) {
-      const angle = (i / stoneCount) * Math.PI * 2 + 0.15;
+      const angle = (i / stoneCount) * Math.PI * 2 + 0.22;
       const rx = POND_CENTER.radiusX * (0.9 + (hash(i, 3.1) - 0.5) * 0.2);
       const rz = POND_CENTER.radiusZ * (0.9 + (hash(i, 7.4) - 0.5) * 0.2);
       const x = POND_CENTER.x + Math.cos(angle) * rx;
       const z = POND_CENTER.z + Math.sin(angle) * rz;
+      // Leave outflow mouth open for the brook
+      if (z > -5.5 && Math.abs(x - BRIDGE_POS.x) < 2.8) continue;
+
       const y = sampleTerrainHeight(x, z) + 0.08;
       const r = 0.65 + hash(i, 1.9) * 0.52;
-      shoreBoulders.push({ x, z, r: r * 1.35 + 0.45 });
+      this.shoreBoulders.push({ x, z, r: r * 1.35 + 0.45 });
 
       const rockGeo = createSculptedBoulderGeometry(i * 4.7, 2, r);
       const rock = new THREE.Mesh(rockGeo, rockMat);
@@ -518,45 +584,56 @@ export class BenchmarkSanctumScene {
       rock.userData.shadowPriority = 4;
       this.root.add(rock);
     }
+  }
 
-    // Instanced shoreline cattail reeds for rich water-edge framing (never overlapping rocks)
-    const reedGeo = new THREE.CylinderGeometry(0.02, 0.036, 1.35, 5);
-    reedGeo.translate(0, 0.675, 0);
-    const reedMat = this.materials.getMaterial('shore_reed_mat', () => new THREE.MeshStandardMaterial({
-      name: 'ShoreReeds',
-      color: '#4e7e37',
-      roughness: 0.88
+  _buildSteppedPathways() {
+    const stoneSet = this.materials.getCarvedStoneSet(1, 1);
+    const paverMat = this.materials.getMaterial('pathway_stone_mat', () => new THREE.MeshStandardMaterial({
+      name: 'CobblePathStone',
+      map: stoneSet.map,
+      normalMap: stoneSet.normalMap,
+      roughnessMap: stoneSet.roughnessMap,
+      color: '#c9c4ba',
+      roughness: 0.85
     }));
-    const reedCount = 180;
-    const reeds = new THREE.InstancedMesh(reedGeo, reedMat, reedCount);
-    reeds.name = 'PondShoreReeds';
-    reeds.userData.neverCastShadow = true;
-    reeds.userData.excludeFromAO = true;
+
+    const paverGeo = new THREE.CylinderGeometry(0.55, 0.62, 0.14, 7);
+    const points = [];
+
+    const addSeg = (ax, az, bx, bz, count) => {
+      for (let i = 0; i <= count; i += 1) {
+        const t = i / count;
+        const px = ax + (bx - ax) * t + Math.sin(t * Math.PI * 3) * 0.35;
+        const pz = az + (bz - az) * t + Math.cos(t * Math.PI * 2) * 0.25;
+        points.push([px, pz, 0.85 + hash(i, px) * 0.45]);
+      }
+    };
+
+    // Cottage stoop -> Sanctum Plaza
+    addSeg(-11.0, 8.2, -7.2, 5.2, 6);
+    // Sanctum Plaza -> Bridge West
+    addSeg(7.5, 2.4, 11.4, 4.2, 6);
+    // Bridge East -> Waystone Arch
+    addSeg(20.0, 4.2, 23.6, 4.5, 5);
+    // Sanctum North -> Ruins
+    addSeg(-1.2, -7.8, -3.4, -14.8, 7);
+
+    const mesh = new THREE.InstancedMesh(paverGeo, paverMat, points.length);
+    mesh.name = 'InstancedSteppedFlagstones';
+    mesh.receiveShadow = true;
+    mesh.userData.neverCastShadow = true;
+
     const dummy = new THREE.Object3D();
-    let placed = 0;
-    for (let i = 0; i < reedCount * 2 && placed < reedCount; i += 1) {
-      const a = hash(i, 12.7) * Math.PI * 2;
-      const band = 0.92 + hash(i, 4.1) * 0.18;
-      const x = POND_CENTER.x + Math.cos(a) * POND_CENTER.radiusX * band;
-      const z = POND_CENTER.z + Math.sin(a) * POND_CENTER.radiusZ * band;
-      const y = sampleTerrainHeight(x, z);
-      if (y < POND_CENTER.waterY - 0.45 || y > POND_CENTER.waterY + 0.75) continue;
-      if (shoreBoulders.some((b) => Math.hypot(x - b.x, z - b.z) < b.r)) continue;
-      dummy.position.set(x, y - 0.08, z);
-      dummy.rotation.set(
-        (hash(i, 2.3) - 0.5) * 0.22,
-        hash(i, 8.9) * Math.PI * 2,
-        (hash(i, 5.1) - 0.5) * 0.22
-      );
-      const s = 0.72 + hash(i, 6.4) * 0.7;
-      dummy.scale.set(1, s, 1);
+    points.forEach(([px, pz, sc], idx) => {
+      const py = sampleTerrainHeight(px, pz) + 0.02;
+      dummy.position.set(px, py, pz);
+      dummy.rotation.set(0, hash(idx, 5.3) * Math.PI, 0);
+      dummy.scale.set(sc * 1.15, 1, sc * 0.9);
       dummy.updateMatrix();
-      reeds.setMatrixAt(placed, dummy.matrix);
-      placed += 1;
-    }
-    reeds.count = placed;
-    reeds.instanceMatrix.needsUpdate = true;
-    this.root.add(reeds);
+      mesh.setMatrixAt(idx, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    this.root.add(mesh);
   }
 
   _buildArcaneSanctum() {
@@ -580,24 +657,18 @@ export class BenchmarkSanctumScene {
     const runicGoldMat = this.materials.getRunicGoldMaterial();
     runicGoldMat.emissiveIntensity = 1.45;
 
-    // Deep retaining masonry skirt so dais is 100% anchored into the terrain from every angle
-    const anchorSkirt = new THREE.Mesh(
-      new THREE.CylinderGeometry(7.85, 8.35, 2.2, 8),
-      stoneMat
-    );
+    const anchorSkirt = new THREE.Mesh(new THREE.CylinderGeometry(7.85, 8.35, 2.2, 8), stoneMat);
     anchorSkirt.position.y = -1.1;
     anchorSkirt.receiveShadow = true;
     sanctum.add(anchorSkirt);
 
-    // 3 tiered octagonal stone dais platforms
     const tiers = [
       { rTop: 7.4, rBot: 7.85, h: 0.44, y: 0.22 },
       { rTop: 5.9, rBot: 6.25, h: 0.4, y: 0.62 },
       { rTop: 4.2, rBot: 4.5, h: 0.36, y: 1.0 }
     ];
     tiers.forEach((t, idx) => {
-      const tierGeo = new THREE.CylinderGeometry(t.rTop, t.rBot, t.h, 8);
-      const tierMesh = new THREE.Mesh(tierGeo, stoneMat);
+      const tierMesh = new THREE.Mesh(new THREE.CylinderGeometry(t.rTop, t.rBot, t.h, 8), stoneMat);
       tierMesh.position.y = t.y;
       tierMesh.receiveShadow = true;
       tierMesh.castShadow = true;
@@ -606,7 +677,6 @@ export class BenchmarkSanctumScene {
       sanctum.add(tierMesh);
     });
 
-    // Inlaid runic brass ring on upper dais
     const inlayGeo = new THREE.TorusGeometry(3.45, 0.085, 10, 48);
     inlayGeo.rotateX(Math.PI / 2);
     const inlayRing = new THREE.Mesh(inlayGeo, runicGoldMat);
@@ -614,7 +684,22 @@ export class BenchmarkSanctumScene {
     inlayRing.receiveShadow = true;
     sanctum.add(inlayRing);
 
-    // Central carved altar pedestal
+    // 8 Carved Rune Pedestal Stanchions around the inner dais ring
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      const sx = Math.cos(a) * 3.5;
+      const sz = Math.sin(a) * 3.5;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.56, 6), stoneMat);
+      post.position.set(sx, 1.44, sz);
+      post.castShadow = true;
+      sanctum.add(post);
+
+      const cap = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), runicGoldMat);
+      cap.position.set(sx, 1.82, sz);
+      this.floatingRunes.push({ mesh: cap, baseY: 1.82, phase: i * 0.8 });
+      sanctum.add(cap);
+    }
+
     const altarBase = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.44, 0.96, 8), stoneMat);
     altarBase.position.y = 1.65;
     altarBase.castShadow = true;
@@ -628,7 +713,6 @@ export class BenchmarkSanctumScene {
     altarCollar.position.y = 2.13;
     sanctum.add(altarCollar);
 
-    // 6 Fluted Stone Pillars seated cleanly on tier-2 dais (y = 0.82)
     const pillarCount = 6;
     const pillarRadius = 5.05;
     const pillarTopY = 0.82 + 5.27;
@@ -691,11 +775,10 @@ export class BenchmarkSanctumScene {
       lod.addLevel(makePillarLevel(colMedGeo, true), 26);
       lod.addLevel(makePillarLevel(colLowGeo, false), 52);
 
-      this.lodObjects.push(lod);
+      this.culling?.registerLOD(lod, 2.5);
       sanctum.add(lod);
     }
 
-    // Exact mathematically seated stone arches spanning pillar pairs (0-1, 2-3, 4-5)
     for (const [idxA, idxB] of [[0, 1], [2, 3], [4, 5]]) {
       const pA = pillarPositions[idxA];
       const pB = pillarPositions[idxB];
@@ -708,36 +791,25 @@ export class BenchmarkSanctumScene {
       archGroup.position.set(mid.x, mid.y + 0.12, mid.z);
       archGroup.rotation.y = yaw;
 
-      const archMesh = new THREE.Mesh(
-        new THREE.TorusGeometry(archRadius, 0.34, 12, 32, Math.PI),
-        stoneMat
-      );
+      const archMesh = new THREE.Mesh(new THREE.TorusGeometry(archRadius, 0.34, 12, 32, Math.PI), stoneMat);
       archMesh.castShadow = true;
       archMesh.receiveShadow = true;
       archMesh.userData.eligibleShadowCaster = true;
       archMesh.userData.shadowPriority = 9;
       archGroup.add(archMesh);
 
-      // Decorative keystone & seamless golden arch rib
-      const keystone = new THREE.Mesh(
-        new THREE.BoxGeometry(0.62, 0.88, 0.82),
-        stoneMat
-      );
+      const keystone = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.88, 0.82), stoneMat);
       keystone.position.set(0, archRadius + 0.04, 0);
       keystone.castShadow = true;
       archGroup.add(keystone);
 
-      const crestRing = new THREE.Mesh(
-        new THREE.TorusGeometry(archRadius + 0.33, 0.045, 8, 32, Math.PI * 0.88),
-        runicGoldMat
-      );
+      const crestRing = new THREE.Mesh(new THREE.TorusGeometry(archRadius + 0.33, 0.045, 8, 32, Math.PI * 0.88), runicGoldMat);
       crestRing.rotation.z = Math.PI * 0.06;
       archGroup.add(crestRing);
 
       sanctum.add(archGroup);
     }
 
-    // Levitating Arcane Astrolabe & Glowing Crystal Core
     const astrolabe = new THREE.Group();
     astrolabe.name = 'ArcaneAstrolabe';
     astrolabe.position.set(0, 3.85, 0);
@@ -768,8 +840,7 @@ export class BenchmarkSanctumScene {
       { r: 1.82, tube: 0.045, rot: [0.9, -0.3, 0.7] }
     ];
     ringSpecs.forEach((spec, idx) => {
-      const rGeo = new THREE.TorusGeometry(spec.r, spec.tube, 12, 48);
-      const rMesh = new THREE.Mesh(rGeo, runicGoldMat);
+      const rMesh = new THREE.Mesh(new THREE.TorusGeometry(spec.r, spec.tube, 12, 48), runicGoldMat);
       rMesh.rotation.set(...spec.rot);
       rMesh.userData.spinAxis = idx;
       astrolabe.add(rMesh);
@@ -798,13 +869,12 @@ export class BenchmarkSanctumScene {
       name: 'SanctumCoreLight',
       color: '#2adfff',
       intensity: 10.5,
-      distance: 17,
+      distance: 18,
       position: [0, 4.2, 0],
       pulseSpeed: 2.1,
       pulseAmount: 0.2
     });
 
-    // Twin Carved Stone Fire Braziers flanking the cottage path approach
     const brazierPositions = [
       [-6.5, 0.38, 3.0],
       [-4.9, 0.38, 5.4]
@@ -856,7 +926,6 @@ export class BenchmarkSanctumScene {
     const cottage = new THREE.Group();
     cottage.name = 'WizardHamletCottage';
     cottage.position.set(cx, cy, cz);
-    // Orient flat octagonal face #0 (+Z) toward the Arcane Sanctum at (0,0)
     cottage.rotation.y = Math.atan2(-cx, -cz);
 
     const stoneSet = this.materials.getCarvedStoneSet(2, 1);
@@ -906,13 +975,12 @@ export class BenchmarkSanctumScene {
       roughness: 0.3
     }), 'hero');
 
-    // Deep stone plinth so cottage sits solidly in the knoll
     const wallRadius = 3.45;
-    const faceApothem = wallRadius * Math.cos(Math.PI / 8); // ~3.187m
+    const faceApothem = wallRadius * Math.cos(Math.PI / 8);
 
     const foundation = new THREE.Mesh(new THREE.CylinderGeometry(3.55, 3.9, 2.2, 8), stoneMat);
     foundation.position.y = 0.25;
-    foundation.rotation.y = Math.PI / 8; // Align flat faces with multiples of π/4 (front = +Z)
+    foundation.rotation.y = Math.PI / 8;
     foundation.castShadow = true;
     foundation.receiveShadow = true;
     foundation.userData.eligibleShadowCaster = true;
@@ -928,7 +996,6 @@ export class BenchmarkSanctumScene {
     wallBody.userData.shadowPriority = 9;
     cottage.add(wallBody);
 
-    // Timber belt course & cornice trim rings
     for (const ringY of [1.4, 3.92]) {
       const trim = new THREE.Mesh(new THREE.CylinderGeometry(3.58, 3.58, 0.18, 8), timberMat);
       trim.position.y = ringY;
@@ -936,7 +1003,6 @@ export class BenchmarkSanctumScene {
       cottage.add(trim);
     }
 
-    // 8 exposed timber corner posts seated cleanly on vertices
     for (let i = 0; i < 8; i += 1) {
       const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 2.7, 6), timberMat);
@@ -945,7 +1011,6 @@ export class BenchmarkSanctumScene {
       cottage.add(post);
     }
 
-    // Curved overhanging wizard roof + spire
     const roofLower = new THREE.Mesh(new THREE.ConeGeometry(4.65, 1.95, 8, 1, false), roofMat);
     roofLower.position.y = 4.65;
     roofLower.rotation.y = Math.PI / 8;
@@ -964,21 +1029,29 @@ export class BenchmarkSanctumScene {
     roofSpire.userData.shadowPriority = 9;
     cottage.add(roofSpire);
 
-    const spireTip = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.24, 0),
-      this.materials.getRunicGoldMaterial()
-    );
+    // Dormer roof accent & brass spire finial
+    const dormerRoof = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.9, 4), roofMat);
+    dormerRoof.position.set(0, 5.2, 2.25);
+    dormerRoof.rotation.y = Math.PI / 4;
+    dormerRoof.rotation.x = 0.25;
+    cottage.add(dormerRoof);
+
+    const spireTip = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), this.materials.getRunicGoldMaterial());
     spireTip.scale.set(0.7, 1.8, 0.7);
     spireTip.position.y = 7.75;
     cottage.add(spireTip);
 
-    // Stone chimney
+    // Chimney + cap
     const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.56, 2.6, 6), stoneMat);
     chimney.position.set(-1.65, 5.4, -1.25);
     chimney.castShadow = true;
     cottage.add(chimney);
 
-    // Arched oak entrance door seated OUTSIDE flat face #0 (+Z)
+    const chimneyCap = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.16, 6), stoneMat);
+    chimneyCap.position.set(-1.65, 6.72, -1.25);
+    cottage.add(chimneyCap);
+
+    // Entrance door, timber porch canopy, and grounded stone stairs
     const doorZ = faceApothem + 0.08;
     const doorGroup = new THREE.Group();
     doorGroup.position.set(0, 1.35, doorZ);
@@ -997,7 +1070,13 @@ export class BenchmarkSanctumScene {
     doorArch.position.set(0, 1.15, 0.06);
     doorGroup.add(doorArch);
 
-    // Hanging porch lantern bracket (well clear of wall plaster)
+    // Pitched timber porch canopy above entrance
+    const porchRoof = new THREE.Mesh(new THREE.ConeGeometry(1.38, 0.72, 4), roofMat);
+    porchRoof.position.set(0, 2.52, 0.55);
+    porchRoof.rotation.y = Math.PI / 4;
+    porchRoof.castShadow = true;
+    doorGroup.add(porchRoof);
+
     const bracketArm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.75), timberMat);
     bracketArm.position.set(0.98, 2.05, 0.35);
     doorGroup.add(bracketArm);
@@ -1006,7 +1085,6 @@ export class BenchmarkSanctumScene {
     lanternGlass.position.set(0.98, 1.82, 0.68);
     doorGroup.add(lanternGlass);
 
-    // Solid stone foundation stoop stairs grounded into the cottage knoll
     const stoop = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.4, 1.15), stoneMat);
     stoop.position.set(0, -0.58, 0.52);
     stoop.receiveShadow = true;
@@ -1020,7 +1098,16 @@ export class BenchmarkSanctumScene {
 
     cottage.add(doorGroup);
 
-    // Mullioned glowing circular wizard windows mounted OUTSIDE flat wall faces #1, #2, #6, #7
+    // Mullioned circular windows + wooden flower sill boxes
+    const blossomMat = this.materials.getMaterial('cottage_flower_box_mat', () => new THREE.MeshStandardMaterial({
+      color: '#e878a8',
+      roughness: 0.75
+    }));
+    const foliageMat = this.materials.getMaterial('cottage_box_leaf_mat', () => new THREE.MeshStandardMaterial({
+      color: '#3f8438',
+      roughness: 0.82
+    }));
+
     const windowFaceIndices = [1, 2, 6, 7];
     windowFaceIndices.forEach((faceIdx) => {
       const wa = faceIdx * (Math.PI / 4);
@@ -1044,10 +1131,42 @@ export class BenchmarkSanctumScene {
       mullionH.position.z = 0.03;
       winGroup.add(mullionH);
 
+      // Wooden flower box beneath sill
+      const sillBox = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.22, 0.28), timberMat);
+      sillBox.position.set(0, -0.62, 0.12);
+      winGroup.add(sillBox);
+
+      const boxLeaves = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), foliageMat);
+      boxLeaves.scale.set(1.6, 0.65, 0.8);
+      boxLeaves.position.set(0, -0.46, 0.14);
+      winGroup.add(boxLeaves);
+
+      for (const fx of [-0.24, 0, 0.24]) {
+        const flower = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), blossomMat);
+        flower.position.set(fx, -0.36, 0.18);
+        winGroup.add(flower);
+      }
+
       cottage.add(winGroup);
     });
 
-    // Warm soft lantern accent light placed well in front of the stoop (no wall blowout!)
+    // Cottage porch bench & stacked firewood logs on face #7 side
+    const benchSeat = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 0.48), timberMat);
+    benchSeat.position.set(-2.2, 1.35, 3.0);
+    benchSeat.rotation.y = -0.35;
+    cottage.add(benchSeat);
+
+    const logGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.72, 6);
+    logGeo.rotateZ(Math.PI / 2);
+    for (let row = 0; row < 2; row += 1) {
+      for (let col = 0; col < 3 - row; col += 1) {
+        const log = new THREE.Mesh(logGeo, timberMat);
+        log.position.set(2.35 + col * 0.23 + row * 0.11, 1.15 + row * 0.18, 2.75);
+        log.rotation.y = 0.5;
+        cottage.add(log);
+      }
+    }
+
     const forward = new THREE.Vector3(Math.sin(cottage.rotation.y), 0, Math.cos(cottage.rotation.y));
     this.lighting.addAccentLight({
       name: 'CottageLanternLight',
@@ -1062,144 +1181,7 @@ export class BenchmarkSanctumScene {
     this.root.add(cottage);
   }
 
-  _buildAncientTrees() {
-    const barkSet = this.materials.getBarkSet(2, 4);
-    const barkMat = this.materials.getMaterial('ancient_bark_mat', () => new THREE.MeshStandardMaterial({
-      name: 'AncientOakBark',
-      map: barkSet.map,
-      normalMap: barkSet.normalMap,
-      normalScale: new THREE.Vector2(1.25, 1.25),
-      roughnessMap: barkSet.roughnessMap,
-      roughness: 0.92
-    }));
-
-    const foliageMat = this.materials.getMaterial('sunlit_foliage_mat', () => {
-      const mat = new THREE.MeshStandardMaterial({
-        name: 'SunlitCanopyFoliage',
-        color: '#ffffff',
-        vertexColors: true,
-        roughness: 0.92,
-        metalness: 0.0
-      });
-      mat.onBeforeCompile = (shader) => {
-        shader.uniforms.uTime = this._foliageShaderUniforms.uTime;
-        shader.vertexShader = shader.vertexShader
-          .replace(
-            '#include <common>',
-            `#include <common>
-             uniform float uTime;`
-          )
-          .replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
-             float sway = sin(uTime * 1.45 + position.x * 1.3 + position.z * 1.1) * 0.06;
-             transformed.x += sway * max(0.0, position.y * 0.5 + 0.5);`
-          );
-      };
-      return mat;
-    });
-
-    const treeLocations = [
-      { x: -15.5, z: -16.5, scale: 1.18, gold: false },
-      { x: 29.8, z: 10.5, scale: 1.22, gold: true },
-      { x: -26.5, z: -2.0, scale: 1.1, gold: false },
-      { x: 12.2, z: 24.5, scale: 1.18, gold: false },
-      { x: 28.5, z: -19.5, scale: 1.25, gold: true },
-      { x: -19.5, z: 23.0, scale: 1.12, gold: false },
-      { x: -4.2, z: -26.5, scale: 1.15, gold: true },
-      { x: 31.2, z: -6.5, scale: 1.18, gold: false }
-    ];
-
-    treeLocations.forEach((loc, idx) => {
-      const y = sampleTerrainHeight(loc.x, loc.z) - 0.18;
-      const lod = new THREE.LOD();
-      lod.position.set(loc.x, y, loc.z);
-      lod.rotation.y = idx * 1.17;
-      lod.scale.setScalar(loc.scale);
-
-      const darkHex = loc.gold ? '#425d22' : '#254a24';
-      const midHex = loc.gold ? '#6b9436' : '#3d7d38';
-      const tipHex = loc.gold ? '#b7c64d' : '#74b54a';
-
-      const makeTree = (detailLevel) => {
-        const treeGroup = new THREE.Group();
-        const radialSeg = detailLevel === 0 ? 8 : detailLevel === 1 ? 6 : 5;
-        const tubSeg = detailLevel === 0 ? 14 : 8;
-
-        const trunkPoints = [
-          new THREE.Vector3(0, -0.25, 0),
-          new THREE.Vector3(0.18, 1.4, 0.12),
-          new THREE.Vector3(-0.15, 2.9, -0.08),
-          new THREE.Vector3(0.12, 4.3, 0.15)
-        ];
-        const trunkGeo = createTaperedBranchGeometry(trunkPoints, 0.48, 0.16, tubSeg, radialSeg);
-        const trunk = new THREE.Mesh(trunkGeo, barkMat);
-        trunk.castShadow = detailLevel < 2;
-        trunk.receiveShadow = true;
-        trunk.userData.eligibleShadowCaster = true;
-        trunk.userData.shadowPriority = 8;
-        treeGroup.add(trunk);
-
-        if (detailLevel < 2) {
-          const limb1 = new THREE.Mesh(
-            createTaperedBranchGeometry(
-              [new THREE.Vector3(0.05, 2.4, 0.05), new THREE.Vector3(1.1, 3.2, 0.65), new THREE.Vector3(1.65, 3.9, 0.85)],
-              0.2,
-              0.07,
-              8,
-              5
-            ),
-            barkMat
-          );
-          limb1.castShadow = detailLevel === 0;
-          treeGroup.add(limb1);
-
-          const limb2 = new THREE.Mesh(
-            createTaperedBranchGeometry(
-              [new THREE.Vector3(-0.08, 2.8, -0.04), new THREE.Vector3(-1.05, 3.5, -0.55), new THREE.Vector3(-1.55, 4.15, -0.8)],
-              0.18,
-              0.06,
-              8,
-              5
-            ),
-            barkMat
-          );
-          treeGroup.add(limb2);
-        }
-
-        const icoDetail = detailLevel === 0 ? 2 : detailLevel === 1 ? 1 : 0;
-        const clusters = [
-          { pos: [0.15, 4.75, 0.1], r: 1.88 },
-          { pos: [1.55, 4.15, 0.8], r: 1.38 },
-          { pos: [-1.45, 4.35, -0.75], r: 1.46 },
-          { pos: [-0.25, 5.55, 0.52], r: 1.28 },
-          { pos: [0.75, 5.2, -0.7], r: 1.15 }
-        ];
-
-        clusters.forEach((cl, cIdx) => {
-          const cGeo = createLeafyCanopyCluster(cl.r, icoDetail, idx * 5.3 + cIdx * 3.1, darkHex, midHex, tipHex);
-          const cMesh = new THREE.Mesh(cGeo, foliageMat);
-          cMesh.position.set(...cl.pos);
-          cMesh.castShadow = detailLevel === 0;
-          cMesh.receiveShadow = true;
-          cMesh.userData.eligibleShadowCaster = true;
-          cMesh.userData.shadowPriority = 7;
-          treeGroup.add(cMesh);
-        });
-
-        return treeGroup;
-      };
-
-      lod.addLevel(makeTree(0), 0);
-      lod.addLevel(makeTree(1), 28);
-      lod.addLevel(makeTree(2), 55);
-
-      this.lodObjects.push(lod);
-      this.root.add(lod);
-    });
-  }
-
-  _buildPerimeterBoulders() {
+  _buildCliffOutcropsAndBoulders() {
     const rockSet = this.materials.getNaturalRockSet(1, 1);
     const boulderMat = this.materials.getMaterial('meadow_natural_boulder_mat', () => new THREE.MeshStandardMaterial({
       name: 'MeadowNaturalBoulder',
@@ -1212,6 +1194,10 @@ export class BenchmarkSanctumScene {
       metalness: 0.02,
       vertexColors: true
     }));
+
+    const contactMat = this.materials.getContactShadowMaterial();
+    const contactGeo = new THREE.PlaneGeometry(3.2, 3.2);
+    contactGeo.rotateX(-Math.PI / 2);
 
     const spots = [
       [-11.5, 4.0, 1.4],
@@ -1230,165 +1216,57 @@ export class BenchmarkSanctumScene {
       lod.position.set(x, y, z);
       lod.rotation.y = i * 1.91;
 
+      const highGroup = new THREE.Group();
       const high = new THREE.Mesh(createSculptedBoulderGeometry(i * 7.3, 2, r), boulderMat);
       high.castShadow = true;
       high.receiveShadow = true;
       high.userData.eligibleShadowCaster = true;
       high.userData.shadowPriority = 6;
+      highGroup.add(high);
+
+      const decal = new THREE.Mesh(contactGeo, contactMat);
+      decal.scale.setScalar(r * 0.9);
+      decal.position.y = -r * 0.14;
+      decal.userData.neverCastShadow = true;
+      decal.userData.excludeFromAO = true;
+      highGroup.add(decal);
 
       const low = new THREE.Mesh(createSculptedBoulderGeometry(i * 7.3, 1, r), boulderMat);
       low.receiveShadow = true;
 
-      lod.addLevel(high, 0);
+      lod.addLevel(highGroup, 0);
       lod.addLevel(low, 32);
-      this.lodObjects.push(lod);
+      this.culling?.registerLOD(lod, 2.0);
       this.root.add(lod);
     });
-  }
 
-  _buildMeadowGrassAndFlowers() {
-    const tuftGeo = createGrassTuftGeometry();
-    const grassMat = this.materials.getMaterial('meadow_grass_mat', () => {
-      const mat = new THREE.MeshStandardMaterial({
-        name: 'WindGrassMat',
-        color: '#ffffff',
-        vertexColors: true,
-        roughness: 0.78,
-        metalness: 0.0,
-        side: THREE.DoubleSide
-      });
-      mat.onBeforeCompile = (shader) => {
-        shader.uniforms.uTime = this._grassShaderUniforms.uTime;
-        shader.vertexShader = shader.vertexShader
-          .replace(
-            '#include <common>',
-            `#include <common>
-             uniform float uTime;`
-          )
-          .replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
-             vec4 instPos = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-             float tipWeight = uv.y * uv.y;
-             float gust = sin(uTime * 2.1 + instPos.x * 0.22 + instPos.z * 0.17) * 0.17
-                        + cos(uTime * 3.4 - instPos.z * 0.35) * 0.065;
-             transformed.x += gust * tipWeight;
-             transformed.z += gust * 0.45 * tipWeight;`
-          );
-      };
-      return mat;
-    });
-
-    this.grassMesh = new THREE.InstancedMesh(tuftGeo, grassMat, this._maxGrass);
-    this.grassMesh.name = 'InstancedMeadowGrass';
-    this.grassMesh.receiveShadow = true;
-    this.grassMesh.userData.neverCastShadow = true;
-    this.grassMesh.userData.excludeFromAO = true;
-
-    const dummy = new THREE.Object3D();
-    const color = new THREE.Color();
-    let placed = 0;
-    let attempts = 0;
-
-    while (placed < this._maxGrass && attempts < this._maxGrass * 5) {
-      attempts += 1;
-      const r = 8.0 + Math.sqrt(hash(attempts, 1.3)) * 31.0;
-      const theta = hash(attempts, 5.7) * Math.PI * 2;
-      const x = Math.cos(theta) * r;
-      const z = Math.sin(theta) * r;
-
-      if (Math.hypot(x - COTTAGE_POS.x, z - COTTAGE_POS.z) < 5.1) continue;
-      if (
-        Math.hypot(
-          (x - POND_CENTER.x) / (POND_CENTER.radiusX + 0.6),
-          (z - POND_CENTER.z) / (POND_CENTER.radiusZ + 0.6)
-        ) < 1.02
-      ) {
-        continue;
-      }
-
-      const y = sampleTerrainHeight(x, z);
-      dummy.position.set(x, y - 0.04, z);
-      dummy.rotation.set(
-        (hash(attempts, 2.1) - 0.5) * 0.18,
-        hash(attempts, 8.4) * Math.PI * 2,
-        (hash(attempts, 3.9) - 0.5) * 0.18
-      );
-      const s = 0.8 + hash(attempts, 6.2) * 0.9;
-      dummy.scale.set(s, s * (0.8 + hash(attempts, 4.4) * 0.55), s);
-      dummy.updateMatrix();
-      this.grassMesh.setMatrixAt(placed, dummy.matrix);
-
-      color.setHSL(
-        0.25 + (hash(attempts, 9.1) - 0.5) * 0.04,
-        0.48 + hash(attempts, 11.3) * 0.14,
-        0.5 + hash(attempts, 13.7) * 0.14
-      );
-      this.grassMesh.setColorAt(placed, color);
-      placed += 1;
-    }
-
-    this.grassMesh.count = placed;
-    this.grassMesh.instanceMatrix.needsUpdate = true;
-    if (this.grassMesh.instanceColor) this.grassMesh.instanceColor.needsUpdate = true;
-    this.root.add(this.grassMesh);
-
-    // Sculpted 5-petal cupped wildflower blossoms (matte, no white bloom dots)
-    const flowerGeo = createWildflowerHeadGeometry();
-    const flowerMat = this.materials.getMaterial('meadow_flower_mat', () => new THREE.MeshStandardMaterial({
-      name: 'MeadowWildflowers',
-      color: '#e8e8e8',
-      roughness: 0.82,
-      metalness: 0.0,
-      side: THREE.DoubleSide
-    }));
-
-    this.flowerMesh = new THREE.InstancedMesh(flowerGeo, flowerMat, this._maxFlowers);
-    this.flowerMesh.name = 'InstancedWildflowers';
-    this.flowerMesh.userData.neverCastShadow = true;
-    this.flowerMesh.userData.excludeFromAO = true;
-
-    const palette = [
-      new THREE.Color('#f0c84b'),
-      new THREE.Color('#64bce8'),
-      new THREE.Color('#da8ce0'),
-      new THREE.Color('#dcd8cf')
+    // Dramatic sculpted rocky cliff outcrops framing the northern and western valley horizon
+    const cliffConfigs = [
+      { x: -16, z: -42, w: 15, h: 9.5, d: 10, rotY: 0.35 },
+      { x: 6, z: -44, w: 18, h: 11.2, d: 11, rotY: -0.2 },
+      { x: 26, z: -38, w: 14, h: 8.8, d: 9, rotY: -0.75 },
+      { x: -40, z: -12, w: 13, h: 9.0, d: 12, rotY: 1.2 },
+      { x: -38, z: 16, w: 14, h: 8.2, d: 10, rotY: 0.85 },
+      { x: 38, z: 22, w: 15, h: 8.6, d: 11, rotY: -0.9 }
     ];
 
-    let fPlaced = 0;
-    for (let i = 0; i < this._maxFlowers * 3 && fPlaced < this._maxFlowers; i += 1) {
-      const r = 8.4 + hash(i, 19.2) * 29.0;
-      const theta = hash(i, 23.4) * Math.PI * 2;
-      const x = Math.cos(theta) * r;
-      const z = Math.sin(theta) * r;
-      if (Math.hypot(x - COTTAGE_POS.x, z - COTTAGE_POS.z) < 5.2) continue;
-      if (
-        Math.hypot(
-          (x - POND_CENTER.x) / (POND_CENTER.radiusX + 0.8),
-          (z - POND_CENTER.z) / (POND_CENTER.radiusZ + 0.8)
-        ) < 1.04
-      ) {
-        continue;
-      }
-
-      const y = sampleTerrainHeight(x, z) + 0.28 + hash(i, 29.1) * 0.14;
-      dummy.position.set(x, y, z);
-      dummy.rotation.set(
-        (hash(i, 15.1) - 0.5) * 0.35,
-        hash(i, 31.7) * Math.PI * 2,
-        (hash(i, 17.8) - 0.5) * 0.35
-      );
-      dummy.scale.setScalar(0.95 + hash(i, 37.3) * 0.65);
-      dummy.updateMatrix();
-      this.flowerMesh.setMatrixAt(fPlaced, dummy.matrix);
-      this.flowerMesh.setColorAt(fPlaced, palette[fPlaced % palette.length]);
-      fPlaced += 1;
-    }
-
-    this.flowerMesh.count = fPlaced;
-    this.flowerMesh.instanceMatrix.needsUpdate = true;
-    if (this.flowerMesh.instanceColor) this.flowerMesh.instanceColor.needsUpdate = true;
-    this.root.add(this.flowerMesh);
+    cliffConfigs.forEach((c, idx) => {
+      const cy = sampleTerrainHeight(c.x, c.z) - 0.8;
+      const cliffGeo = createCliffOutcropGeometry(idx * 11.7, c.w, c.h, c.d);
+      const cliff = new THREE.Mesh(cliffGeo, boulderMat);
+      cliff.name = `ValleyCliff_${idx}`;
+      cliff.position.set(c.x, cy, c.z);
+      cliff.rotation.y = c.rotY;
+      cliff.castShadow = false;
+      cliff.receiveShadow = true;
+      cliff.userData.neverCastShadow = true;
+      this.culling?.registerCullable(cliff, {
+        center: [c.x, cy + c.h * 0.35, c.z],
+        radius: Math.max(c.w, c.h, c.d) * 0.75,
+        maxDistance: 150
+      });
+      this.root.add(cliff);
+    });
   }
 
   _buildArcaneParticles() {
@@ -1440,14 +1318,15 @@ export class BenchmarkSanctumScene {
         attribute vec3 aColor;
         uniform float uTime;
         uniform float uPixelRatio;
+        uniform vec2 uWind;
         varying vec3 vColor;
         varying float vAlpha;
 
         void main() {
           vec3 pos = position;
           pos.y += mod(uTime * 0.35 + aPhase, 3.2) - 1.4;
-          pos.x += sin(uTime * 0.85 + aPhase) * 0.45;
-          pos.z += cos(uTime * 0.72 + aPhase * 1.3) * 0.45;
+          pos.x += sin(uTime * 0.85 + aPhase) * 0.45 + sin(uTime * 0.25 + aPhase) * uWind.x * 0.6;
+          pos.z += cos(uTime * 0.72 + aPhase * 1.3) * 0.45 + cos(uTime * 0.25 + aPhase) * uWind.y * 0.6;
 
           vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
           gl_Position = projectionMatrix * mvPosition;
@@ -1478,33 +1357,22 @@ export class BenchmarkSanctumScene {
 
   applyProfile(profile, gpuTier, pixelRatio = 1) {
     const env = profile.environment;
-    if (this.grassMesh) {
-      this.grassMesh.count = Math.min(this._maxGrass, env.grassCount);
-    }
-    if (this.flowerMesh) {
-      this.flowerMesh.count = Math.min(this._maxFlowers, env.flowerCount);
-    }
+    this.vegetation.applyProfile(profile, gpuTier);
+    this.envRenderer.setWaterQuality(env.waterQuality ?? 2);
+
     if (this.particleSystem) {
       const cap = Math.min(this._maxParticles, gpuTier?.maxParticles ?? env.particleCount, env.particleCount);
       this.particleSystem.geometry.setDrawRange(0, cap);
       this._particleUniforms.uPixelRatio.value = pixelRatio;
     }
-
-    const lodScale = (env.lodDistanceScale ?? 1.0) * (gpuTier?.lodDistanceScale ?? 1.0);
-    for (const lod of this.lodObjects) {
-      if (!lod.userData.baseDistances) {
-        lod.userData.baseDistances = lod.levels.map((lvl) => lvl.distance);
-      }
-      lod.levels.forEach((lvl, i) => {
-        lvl.distance = lod.userData.baseDistances[i] * lodScale;
-      });
-    }
   }
 
-  update(elapsedTime, camera) {
-    this._grassShaderUniforms.uTime.value = elapsedTime;
-    this._foliageShaderUniforms.uTime.value = elapsedTime;
+  update(elapsedTime, camera, weatherState) {
+    this.vegetation.update(elapsedTime, weatherState);
     this._particleUniforms.uTime.value = elapsedTime;
+    if (weatherState) {
+      this._particleUniforms.uWind.value.copy(weatherState.windDirection).multiplyScalar(weatherState.windSpeed);
+    }
 
     if (this.animatedAstrolabe) {
       this.animatedAstrolabe.position.y = 3.85 + Math.sin(elapsedTime * 1.4) * 0.22;
@@ -1534,11 +1402,12 @@ export class BenchmarkSanctumScene {
       }
     }
 
-    if (camera) {
-      for (const lod of this.lodObjects) {
-        lod.update(camera);
-      }
+    for (const r of this.floatingRunes) {
+      r.mesh.position.y = r.baseY + Math.sin(elapsedTime * 2.1 + r.phase) * 0.065;
+      r.mesh.rotation.y = elapsedTime * 0.9 + r.phase;
     }
+
+    this.culling?.update(camera);
   }
 
   sampleCinematicCamera(normalizedT, outPos, outTarget) {

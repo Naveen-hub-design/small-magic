@@ -518,4 +518,48 @@ export class MaterialLibrary {
     this.materials.set(key, mat);
     return this.resourceManager.registerMaterial(key, mat, category);
   }
+
+  /**
+   * Generates soft radial ambient occlusion contact-shadow decal texture & material
+   * for zero-cost grounded contact shading under props, boulders, and tree roots.
+   */
+  getContactShadowMaterial() {
+    const key = 'contact_shadow_decal_mat';
+    if (this.materials.has(key)) return this.materials.get(key);
+
+    const size = 128;
+    const data = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y += 1) {
+      const ny = (y / (size - 1)) * 2 - 1;
+      for (let x = 0; x < size; x += 1) {
+        const nx = (x / (size - 1)) * 2 - 1;
+        const r = Math.min(1, Math.hypot(nx, ny));
+        const falloff = Math.pow(1 - r, 2.2);
+        const p = (y * size + x) * 4;
+        data[p] = 10;
+        data[p + 1] = 18;
+        data[p + 2] = 12;
+        data[p + 3] = Math.round(falloff * 145);
+      }
+    }
+
+    const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    tex.needsUpdate = true;
+    this.resourceManager.registerTexture('contact_shadow_tex', tex, 'environment');
+
+    const mat = new THREE.MeshBasicMaterial({
+      name: 'ContactShadowDecal',
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1
+    });
+    this.materials.set(key, mat);
+    return this.resourceManager.registerMaterial(key, mat, 'environment');
+  }
 }
