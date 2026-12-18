@@ -1,0 +1,32 @@
+{
+  "snapshotName": "pre-milestone-1",
+  "timestamp": "2026-12-18T23:30:00+05:30",
+  "workspacePath": "d:/New magic game",
+  "preExistingFileCount": 0,
+  "preExistingFiles": [],
+  "environment": {
+    "os": "Microsoft Windows 11 Home Single Language (10.0.26300, 64-bit)",
+    "node": "v24.14.0",
+    "npm": "11.9.0",
+    "git": "2.55.0.windows.1",
+    "python": "3.14.3",
+    "blender": null,
+    "browsers": {
+      "chrome": "159.0.8154.59",
+      "edge": "159.0.4402.55"
+    },
+    "hardware": {
+      "machine": "Acer Nitro NL16-71G",
+      "cpu": "13th Gen Intel(R) Core(TM) i5-13420H (8 cores, 12 logical processors)",
+      "ramGB": 15.71,
+      "gpus": [
+        "NVIDIA GeForce RTX 3050 6GB Laptop GPU (6144 MiB, driver 621.47)",
+        "Intel(R) UHD Graphics (driver 32.0.101.5972)"
+      ]
+    },
+    "diskFreeGB": {
+      "C": 11.83,
+      "D": 76.08
+    }
+  }
+}
