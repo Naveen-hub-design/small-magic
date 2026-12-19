@@ -1,11 +1,100 @@
 {
   "version": "2.0.0",
-  "generatedAt": "2026-12-18T18:59:39.160Z",
+  "generatedAt": "2026-12-19T13:55:04.891Z",
   "compression": {
     "geometry": "EXT_meshopt_compression (QUANTIZE)",
     "textures": "KHR_texture_basisu (KTX2 Basis Universal + Zstd)"
   },
   "assets": [
+    {
+      "id": "arcane_warden_staff",
+      "category": "hero",
+      "sourcePath": "assets/source/hero/arcane_warden_staff.glb",
+      "blendSourcePath": "assets/source/hero/arcane_warden_staff.blend",
+      "compressedPath": "public/assets/compressed/hero/arcane_warden_staff.glb",
+      "runtimeUrl": "./assets/compressed/hero/arcane_warden_staff.glb",
+      "ktx2Textures": [
+        "public/assets/textures/staff_arcane_emissive.ktx2",
+        "public/assets/textures/staff_arcane_normal.ktx2",
+        "public/assets/textures/staff_arcane_orm.ktx2",
+        "public/assets/textures/staff_arcane_albedo.ktx2"
+      ],
+      "sourceBytes": 681244,
+      "compressedBytes": 609472,
+      "compressionRatio": 0.895,
+      "bounds": {
+        "min": [
+          -0.103,
+          -0.9,
+          -0.079
+        ],
+        "max": [
+          0.103,
+          0.94,
+          0.08
+        ]
+      },
+      "lods": [
+        {
+          "level": 0,
+          "name": "Staff_ArcaneWarden_LOD0",
+          "triangles": 1316
+        },
+        {
+          "level": 1,
+          "name": "Staff_ArcaneWarden_LOD1",
+          "triangles": 722
+        },
+        {
+          "level": 2,
+          "name": "Staff_ArcaneWarden_LOD2",
+          "triangles": 367
+        }
+      ],
+      "textures": [
+        {
+          "name": "staff_arcane_emissive",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "staff_arcane_normal",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "staff_arcane_orm",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "staff_arcane_albedo",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        }
+      ],
+      "license": {
+        "spdx": "CC0-1.0",
+        "origin": "Original Magic Game Engine Blender 5.3.1 Source Asset",
+        "author": "Magic Game Engine Production Pipeline"
+      }
+    },
     {
       "id": "arcane_waystone_arch",
       "category": "hero",
@@ -91,7 +180,298 @@
       "license": {
         "spdx": "CC0-1.0",
         "origin": "Original Magic Game Engine Asset",
-        "author": "Magic Game Engine Procedural Pipeline"
+        "author": "Magic Game Engine Production Pipeline"
+      }
+    },
+    {
+      "id": "hero_arcane_warden",
+      "category": "hero",
+      "sourcePath": "assets/source/hero/hero_arcane_warden.glb",
+      "blendSourcePath": "assets/source/hero/hero_arcane_warden.blend",
+      "compressedPath": "public/assets/compressed/hero/hero_arcane_warden.glb",
+      "runtimeUrl": "./assets/compressed/hero/hero_arcane_warden.glb",
+      "ktx2Textures": [
+        "public/assets/textures/hero_face_hair_normal.ktx2",
+        "public/assets/textures/hero_face_hair_orm.ktx2",
+        "public/assets/textures/hero_face_hair_albedo.ktx2",
+        "public/assets/textures/hero_robe_cloth_emissive.ktx2",
+        "public/assets/textures/hero_robe_cloth_normal.ktx2",
+        "public/assets/textures/hero_robe_cloth_orm.ktx2",
+        "public/assets/textures/hero_robe_cloth_albedo.ktx2",
+        "public/assets/textures/hero_leather_metal_normal.ktx2",
+        "public/assets/textures/hero_leather_metal_orm.ktx2",
+        "public/assets/textures/hero_leather_metal_albedo.ktx2"
+      ],
+      "sourceBytes": 7477396,
+      "compressedBytes": 6810676,
+      "compressionRatio": 0.911,
+      "bounds": {
+        "min": [
+          -0.733,
+          0,
+          -0.242
+        ],
+        "max": [
+          0.733,
+          1.725,
+          0.232
+        ]
+      },
+      "lods": [
+        {
+          "level": 0,
+          "name": "Hero_ArcaneWarden_LOD0",
+          "triangles": 10872
+        },
+        {
+          "level": 1,
+          "name": "Hero_ArcaneWarden_LOD1",
+          "triangles": 6087
+        },
+        {
+          "level": 2,
+          "name": "Hero_ArcaneWarden_LOD2",
+          "triangles": 3043
+        }
+      ],
+      "textures": [
+        {
+          "name": "hero_face_hair_normal",
+          "width": 1024,
+          "height": 1024,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 5.334
+        },
+        {
+          "name": "hero_face_hair_orm",
+          "width": 1024,
+          "height": 1024,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 5.334
+        },
+        {
+          "name": "hero_face_hair_albedo",
+          "width": 1024,
+          "height": 1024,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 5.334
+        },
+        {
+          "name": "hero_robe_cloth_emissive",
+          "width": 1024,
+          "height": 1024,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 5.334
+        },
+        {
+          "name": "hero_robe_cloth_normal",
+          "width": 1024,
+          "height": 1024,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 5.334
+        },
+        {
+          "name": "hero_robe_cloth_orm",
+          "width": 1024,
+          "height": 1024,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 5.334
+        },
+        {
+          "name": "hero_robe_cloth_albedo",
+          "width": 1024,
+          "height": 1024,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 5.334
+        },
+        {
+          "name": "hero_leather_metal_normal",
+          "width": 1024,
+          "height": 1024,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 5.334
+        },
+        {
+          "name": "hero_leather_metal_orm",
+          "width": 1024,
+          "height": 1024,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 5.334
+        },
+        {
+          "name": "hero_leather_metal_albedo",
+          "width": 1024,
+          "height": 1024,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 5.334
+        }
+      ],
+      "skeleton": {
+        "isRigged": true,
+        "skinCount": 1,
+        "jointCount": 67,
+        "sockets": [
+          "Socket_Cast_L",
+          "Socket_Cast_R",
+          "Socket_Staff_R",
+          "Socket_Head_Crown",
+          "Socket_Back_Stow",
+          "Socket_Cast_Center",
+          "Socket_Chest_Core"
+        ]
+      },
+      "morphTargetCount": 5,
+      "animations": [
+        {
+          "name": "Attack_Melee",
+          "duration": 0.867,
+          "channels": 201
+        },
+        {
+          "name": "Attack_Staff",
+          "duration": 0.933,
+          "channels": 201
+        },
+        {
+          "name": "Death",
+          "duration": 1.467,
+          "channels": 201
+        },
+        {
+          "name": "Dodge",
+          "duration": 0.667,
+          "channels": 201
+        },
+        {
+          "name": "Fall",
+          "duration": 0.667,
+          "channels": 201
+        },
+        {
+          "name": "Hit_React",
+          "duration": 0.6,
+          "channels": 201
+        },
+        {
+          "name": "Idle_Alert",
+          "duration": 2,
+          "channels": 201
+        },
+        {
+          "name": "Idle_Breathing",
+          "duration": 3,
+          "channels": 201
+        },
+        {
+          "name": "Jump_Loop",
+          "duration": 0.8,
+          "channels": 201
+        },
+        {
+          "name": "Jump_Start",
+          "duration": 0.4,
+          "channels": 201
+        },
+        {
+          "name": "Knockdown",
+          "duration": 1.267,
+          "channels": 201
+        },
+        {
+          "name": "Land",
+          "duration": 0.533,
+          "channels": 201
+        },
+        {
+          "name": "Move_Start",
+          "duration": 0.533,
+          "channels": 201
+        },
+        {
+          "name": "Move_Stop",
+          "duration": 0.6,
+          "channels": 201
+        },
+        {
+          "name": "Run",
+          "duration": 0.667,
+          "channels": 201
+        },
+        {
+          "name": "Spell_Cast",
+          "duration": 0.733,
+          "channels": 201
+        },
+        {
+          "name": "Spell_Charge",
+          "duration": 1.2,
+          "channels": 201
+        },
+        {
+          "name": "Spell_Prepare",
+          "duration": 0.667,
+          "channels": 201
+        },
+        {
+          "name": "Spell_Release",
+          "duration": 0.667,
+          "channels": 201
+        },
+        {
+          "name": "Sprint",
+          "duration": 0.533,
+          "channels": 201
+        },
+        {
+          "name": "Stagger",
+          "duration": 1.067,
+          "channels": 201
+        },
+        {
+          "name": "Turn_Left",
+          "duration": 0.6,
+          "channels": 201
+        },
+        {
+          "name": "Turn_Right",
+          "duration": 0.6,
+          "channels": 201
+        },
+        {
+          "name": "Victory",
+          "duration": 1.6,
+          "channels": 201
+        },
+        {
+          "name": "Walk",
+          "duration": 1,
+          "channels": 201
+        }
+      ],
+      "license": {
+        "spdx": "CC0-1.0",
+        "origin": "Original Magic Game Engine Blender 5.3.1 Source Asset",
+        "author": "Magic Game Engine Production Pipeline"
       }
     },
     {
@@ -179,7 +559,7 @@
       "license": {
         "spdx": "CC0-1.0",
         "origin": "Original Magic Game Engine Asset",
-        "author": "Magic Game Engine Procedural Pipeline"
+        "author": "Magic Game Engine Production Pipeline"
       }
     },
     {
@@ -257,7 +637,7 @@
       "license": {
         "spdx": "CC0-1.0",
         "origin": "Original Magic Game Engine Asset",
-        "author": "Magic Game Engine Procedural Pipeline"
+        "author": "Magic Game Engine Production Pipeline"
       }
     },
     {
@@ -335,7 +715,7 @@
       "license": {
         "spdx": "CC0-1.0",
         "origin": "Original Magic Game Engine Asset",
-        "author": "Magic Game Engine Procedural Pipeline"
+        "author": "Magic Game Engine Production Pipeline"
       }
     },
     {
@@ -423,7 +803,7 @@
       "license": {
         "spdx": "CC0-1.0",
         "origin": "Original Magic Game Engine Asset",
-        "author": "Magic Game Engine Procedural Pipeline"
+        "author": "Magic Game Engine Production Pipeline"
       }
     },
     {
@@ -501,7 +881,7 @@
       "license": {
         "spdx": "CC0-1.0",
         "origin": "Original Magic Game Engine Asset",
-        "author": "Magic Game Engine Procedural Pipeline"
+        "author": "Magic Game Engine Production Pipeline"
       }
     },
     {
@@ -579,7 +959,7 @@
       "license": {
         "spdx": "CC0-1.0",
         "origin": "Original Magic Game Engine Asset",
-        "author": "Magic Game Engine Procedural Pipeline"
+        "author": "Magic Game Engine Production Pipeline"
       }
     }
   ]

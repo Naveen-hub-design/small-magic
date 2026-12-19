@@ -103,9 +103,21 @@ async function main() {
 
       const sourceBytes = (await fs.stat(sourcePathAbs)).size;
       const doc = await readIO.read(sourcePathAbs);
+      const hasSkins = doc.getRoot().listSkins().length > 0;
+      const blendRel = `assets/source/${category}/${id}.blend`;
+      const hasBlendSource = await fs
+        .stat(path.join(ROOT, blendRel))
+        .then(() => true)
+        .catch(() => false);
 
-      // 1. Validate source GLB geometry, materials, UVs, normals, and LOD chain
-      const glbReport = validateGLTFDocument(doc, { assetId: id, requireLODs: true, requireUVs: true });
+      // 1. Validate source GLB geometry, materials, UVs, normals, skeleton, animations, and LOD chain
+      const glbReport = validateGLTFDocument(doc, {
+        assetId: id,
+        requireLODs: true,
+        requireUVs: true,
+        requireSkeleton: hasSkins,
+        minAnimations: hasSkins ? 24 : 0
+      });
       validationErrors.push(...glbReport.errors);
       validationWarnings.push(...glbReport.warnings);
 
@@ -177,6 +189,7 @@ async function main() {
         id,
         category,
         sourcePath: sourceRel,
+        ...(hasBlendSource ? { blendSourcePath: blendRel } : {}),
         compressedPath: compressedRel,
         runtimeUrl,
         ktx2Textures: ktx2FilesRel,
@@ -186,10 +199,24 @@ async function main() {
         bounds: computeDocumentBounds(doc),
         lods: glbReport.lodLevels,
         textures: textureReports,
+        ...(glbReport.isRigged || glbReport.animationCount > 0
+          ? {
+              skeleton: {
+                isRigged: glbReport.isRigged,
+                skinCount: glbReport.skinCount,
+                jointCount: glbReport.jointCount,
+                sockets: glbReport.socketNames
+              },
+              morphTargetCount: glbReport.morphTargetCount,
+              animations: glbReport.animations
+            }
+          : {}),
         license: {
           spdx: 'CC0-1.0',
-          origin: 'Original Magic Game Engine Asset',
-          author: 'Magic Game Engine Procedural Pipeline'
+          origin: hasBlendSource
+            ? 'Original Magic Game Engine Blender 5.3.1 Source Asset'
+            : 'Original Magic Game Engine Asset',
+          author: 'Magic Game Engine Production Pipeline'
         }
       });
     }
@@ -221,6 +248,7 @@ async function main() {
   const existingSet = new Set();
   for (const a of manifestAssets) {
     if (await fileExists(a.sourcePath)) existingSet.add(a.sourcePath);
+    if (a.blendSourcePath && (await fileExists(a.blendSourcePath))) existingSet.add(a.blendSourcePath);
     if (await fileExists(a.compressedPath)) existingSet.add(a.compressedPath);
     for (const t of a.ktx2Textures) {
       if (await fileExists(t)) existingSet.add(t);
@@ -260,10 +288,10 @@ async function main() {
 
     const licenseDoc = `# Magic Game Engine — Asset Inventory & Licenses
 
-All Milestone 2 assets are original works created specifically for Magic Game Engine by the procedural asset pipeline and licensed under **CC0-1.0** (Public Domain Dedication) with zero third-party redistribution restrictions.
+All Milestone 2 and Milestone 3 assets (environment geometry, props, character models, rigs, animations, weapons, and PBR textures) are 100% original works created specifically for Magic Game Engine and licensed under **CC0-1.0** (Public Domain Dedication) with zero third-party IP or proprietary assets.
 
 ## Compression & Preservation Policy
-- Uncompressed source assets (\`.glb\` and \`.png\`) are preserved untouched in \`assets/source/\`.
+- Uncompressed source assets (\`.blend\`, \`.glb\`, and \`.png\`) are preserved untouched in \`assets/source/\`.
 - Production runtime packages (\`.glb\` with \`EXT_meshopt_compression\` + \`KHR_texture_basisu\` KTX2) are written separately to \`public/assets/compressed/\` and \`public/assets/textures/\`.
 
 ## Asset License Table

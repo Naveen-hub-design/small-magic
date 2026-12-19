@@ -7,4 +7,7 @@ test-results/
 playwright-report/
 .vite/
 *.local
+*.blend1
+__pycache__/
+*.pyc
 backups/*.bundle

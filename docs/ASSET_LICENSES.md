@@ -1,22 +1,24 @@
 # Magic Game Engine — Asset Inventory & Licenses
 
-All Milestone 2 assets are original works created specifically for Magic Game Engine by the procedural asset pipeline and licensed under **CC0-1.0** (Public Domain Dedication) with zero third-party redistribution restrictions.
+All Milestone 2 and Milestone 3 assets (environment geometry, props, character models, rigs, animations, weapons, and PBR textures) are 100% original works created specifically for Magic Game Engine and licensed under **CC0-1.0** (Public Domain Dedication) with zero third-party IP or proprietary assets.
 
 ## Compression & Preservation Policy
-- Uncompressed source assets (`.glb` and `.png`) are preserved untouched in `assets/source/`.
+- Uncompressed source assets (`.blend`, `.glb`, and `.png`) are preserved untouched in `assets/source/`.
 - Production runtime packages (`.glb` with `EXT_meshopt_compression` + `KHR_texture_basisu` KTX2) are written separately to `public/assets/compressed/` and `public/assets/textures/`.
 
 ## Asset License Table
 
 | Asset ID | Category | License (SPDX) | Origin / Author | Uncompressed Source | Compressed Runtime Asset |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `arcane_waystone_arch` | `hero` | `CC0-1.0` | Magic Game Engine Procedural Pipeline | `assets/source/hero/arcane_waystone_arch.glb` | `public/assets/compressed/hero/arcane_waystone_arch.glb` |
-| `sanctum_obelisk` | `hero` | `CC0-1.0` | Magic Game Engine Procedural Pipeline | `assets/source/hero/sanctum_obelisk.glb` | `public/assets/compressed/hero/sanctum_obelisk.glb` |
-| `bridge_lantern_post` | `standard` | `CC0-1.0` | Magic Game Engine Procedural Pipeline | `assets/source/standard/bridge_lantern_post.glb` | `public/assets/compressed/standard/bridge_lantern_post.glb` |
-| `destructible_crate` | `standard` | `CC0-1.0` | Magic Game Engine Procedural Pipeline | `assets/source/standard/destructible_crate.glb` | `public/assets/compressed/standard/destructible_crate.glb` |
-| `destructible_urn` | `standard` | `CC0-1.0` | Magic Game Engine Procedural Pipeline | `assets/source/standard/destructible_urn.glb` | `public/assets/compressed/standard/destructible_urn.glb` |
-| `ancient_ruin_column` | `environment` | `CC0-1.0` | Magic Game Engine Procedural Pipeline | `assets/source/environment/ancient_ruin_column.glb` | `public/assets/compressed/environment/ancient_ruin_column.glb` |
-| `stone_bridge_arch` | `environment` | `CC0-1.0` | Magic Game Engine Procedural Pipeline | `assets/source/environment/stone_bridge_arch.glb` | `public/assets/compressed/environment/stone_bridge_arch.glb` |
+| `arcane_warden_staff` | `hero` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/hero/arcane_warden_staff.glb` | `public/assets/compressed/hero/arcane_warden_staff.glb` |
+| `arcane_waystone_arch` | `hero` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/hero/arcane_waystone_arch.glb` | `public/assets/compressed/hero/arcane_waystone_arch.glb` |
+| `hero_arcane_warden` | `hero` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/hero/hero_arcane_warden.glb` | `public/assets/compressed/hero/hero_arcane_warden.glb` |
+| `sanctum_obelisk` | `hero` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/hero/sanctum_obelisk.glb` | `public/assets/compressed/hero/sanctum_obelisk.glb` |
+| `bridge_lantern_post` | `standard` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/standard/bridge_lantern_post.glb` | `public/assets/compressed/standard/bridge_lantern_post.glb` |
+| `destructible_crate` | `standard` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/standard/destructible_crate.glb` | `public/assets/compressed/standard/destructible_crate.glb` |
+| `destructible_urn` | `standard` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/standard/destructible_urn.glb` | `public/assets/compressed/standard/destructible_urn.glb` |
+| `ancient_ruin_column` | `environment` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/environment/ancient_ruin_column.glb` | `public/assets/compressed/environment/ancient_ruin_column.glb` |
+| `stone_bridge_arch` | `environment` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/environment/stone_bridge_arch.glb` | `public/assets/compressed/environment/stone_bridge_arch.glb` |
 
 ## Runtime Transcoder / Decoder Third-Party Licenses
 - **Basis Universal Transcoder** (`public/basis/basis_transcoder.js`, `basis_transcoder.wasm`): Apache-2.0 (Binomial LLC, bundled via Three.js `0.187.0`)

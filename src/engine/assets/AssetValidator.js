@@ -94,12 +94,43 @@ export function validateLODChain(lodLevels) {
   return { valid: errors.length === 0, errors, warnings, lodCount: sorted.length };
 }
 
+export const REQUIRED_HERO_BONES = Object.freeze([
+  'Root',
+  'Hips',
+  'Spine',
+  'Spine1',
+  'Spine2',
+  'Neck',
+  'Head',
+  'UpperArm_L',
+  'Forearm_L',
+  'Hand_L',
+  'UpperArm_R',
+  'Forearm_R',
+  'Hand_R',
+  'Thigh_L',
+  'Shin_L',
+  'Foot_L',
+  'Thigh_R',
+  'Shin_R',
+  'Foot_R',
+  'Socket_Staff_R',
+  'Socket_Cast_L',
+  'Socket_Cast_R'
+]);
+
 /**
  * Validates a glTF-Transform Document for required vertex attributes, bounds,
- * PBR materials, embedded/linked textures, and LOD structure.
+ * PBR materials, embedded/linked textures, skinning/animations, and LOD structure.
  *
  * @param {import('@gltf-transform/core').Document} document
- * @param {{ assetId?: string, requireLODs?: boolean, requireUVs?: boolean }} [options]
+ * @param {{
+ *   assetId?: string,
+ *   requireLODs?: boolean,
+ *   requireUVs?: boolean,
+ *   requireSkeleton?: boolean,
+ *   minAnimations?: number
+ * }} [options]
  */
 export function validateGLTFDocument(document, options = {}) {
   const errors = [];
@@ -108,6 +139,8 @@ export function validateGLTFDocument(document, options = {}) {
   const assetId = options.assetId ?? 'unknown';
   const requireUVs = options.requireUVs !== false;
   const requireLODs = options.requireLODs !== false;
+  const requireSkeleton = Boolean(options.requireSkeleton);
+  const minAnimations = options.minAnimations ?? 0;
 
   const scenes = root.listScenes();
   if (scenes.length === 0) {
@@ -117,6 +150,18 @@ export function validateGLTFDocument(document, options = {}) {
   const meshes = root.listMeshes();
   if (meshes.length === 0) {
     errors.push(`[${assetId}] GLB contains no meshes.`);
+  }
+
+  const skins = root.listSkins();
+  const animations = root.listAnimations();
+  const isSkinnedAsset = requireSkeleton || skins.length > 0;
+  let morphTargetCount = 0;
+
+  if (requireSkeleton && skins.length === 0) {
+    errors.push(`[${assetId}] Expected skeleton skin on character asset, found 0 skins.`);
+  }
+  if (minAnimations > 0 && animations.length < minAnimations) {
+    errors.push(`[${assetId}] Expected at least ${minAnimations} animations, found ${animations.length}.`);
   }
 
   let totalVertices = 0;
@@ -165,6 +210,30 @@ export function validateGLTFDocument(document, options = {}) {
         errors.push(`[${assetId}] Primitive in "${meshName}" is missing TEXCOORD_0 attribute.`);
       }
 
+      if (isSkinnedAsset) {
+        const joints = prim.getAttribute('JOINTS_0');
+        const weights = prim.getAttribute('WEIGHTS_0');
+        if (!joints || !weights) {
+          errors.push(`[${assetId}] Skinned primitive in "${meshName}" missing JOINTS_0 or WEIGHTS_0.`);
+        } else {
+          const wArr = weights.getArray();
+          if (wArr && wArr.length >= 4) {
+            for (let wi = 0; wi < Math.min(wArr.length, 400); wi += 4) {
+              const wSum = wArr[wi] + wArr[wi + 1] + wArr[wi + 2] + wArr[wi + 3];
+              if (!Number.isFinite(wSum) || Math.abs(wSum - 1.0) > 0.05) {
+                errors.push(`[${assetId}] Unnormalized vertex skin weight sum (${wSum}) in "${meshName}".`);
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      const primTargets = prim.listTargets?.() ?? [];
+      if (primTargets.length > morphTargetCount) {
+        morphTargetCount = primTargets.length;
+      }
+
       const mat = prim.getMaterial();
       if (!mat) {
         errors.push(`[${assetId}] Primitive in "${meshName}" has no assigned PBR material.`);
@@ -206,6 +275,52 @@ export function validateGLTFDocument(document, options = {}) {
     }
   }
 
+  const jointNames = [];
+  const socketNames = [];
+  if (skins.length > 0) {
+    const joints = skins[0].listJoints();
+    for (const j of joints) {
+      const n = j.getName();
+      if (n) {
+        jointNames.push(n);
+        if (n.startsWith('Socket_')) socketNames.push(n);
+      }
+    }
+    if (requireSkeleton) {
+      for (const req of REQUIRED_HERO_BONES) {
+        if (!jointNames.includes(req)) {
+          errors.push(`[${assetId}] Missing required skeleton bone "${req}".`);
+        }
+      }
+    }
+  }
+
+  const animationSummaries = animations.map((anim) => {
+    let maxTime = 0;
+    for (const sampler of anim.listSamplers()) {
+      const input = sampler.getInput();
+      const arr = input?.getArray?.();
+      if (arr && arr.length > 0) {
+        const last = arr[arr.length - 1];
+        if (last > maxTime) maxTime = last;
+      }
+    }
+    return {
+      name: anim.getName(),
+      duration: Number(maxTime.toFixed(3)),
+      channels: anim.listChannels().length
+    };
+  });
+
+  for (const animInfo of animationSummaries) {
+    if (!animInfo.name) {
+      errors.push(`[${assetId}] Found unnamed animation clip.`);
+    }
+    if (animInfo.channels === 0 || animInfo.duration <= 0) {
+      errors.push(`[${assetId}] Animation "${animInfo.name}" has zero channels or zero duration.`);
+    }
+  }
+
   let lodReport = null;
   if (requireLODs) {
     lodReport = validateLODChain(lodLevels);
@@ -223,6 +338,14 @@ export function validateGLTFDocument(document, options = {}) {
     totalTriangles,
     lodLevels: lodLevels.sort((a, b) => a.level - b.level),
     lodReport,
+    isRigged: skins.length > 0,
+    skinCount: skins.length,
+    jointCount: jointNames.length,
+    jointNames,
+    socketNames,
+    animationCount: animationSummaries.length,
+    animations: animationSummaries,
+    morphTargetCount,
     errors,
     warnings
   };
@@ -289,6 +412,19 @@ export function validateAssetManifest(manifest, pathExists) {
 
     if (!Array.isArray(entry.lods) || entry.lods.length < 2) {
       warnings.push(`Asset "${entry.id}" has fewer than 2 LOD tiers.`);
+    }
+
+    if (entry.blendSourcePath && !existsFn(entry.blendSourcePath)) {
+      errors.push(`Asset "${entry.id}" missing Blender source file: ${entry.blendSourcePath}`);
+    }
+
+    if (entry.skeleton && entry.skeleton.isRigged) {
+      if ((entry.skeleton.jointCount || 0) < 20) {
+        errors.push(`Rigged asset "${entry.id}" has insufficient joints (${entry.skeleton.jointCount}).`);
+      }
+      if (!Array.isArray(entry.animations) || entry.animations.length === 0) {
+        errors.push(`Rigged asset "${entry.id}" is missing animation clip metadata.`);
+      }
     }
   }
 

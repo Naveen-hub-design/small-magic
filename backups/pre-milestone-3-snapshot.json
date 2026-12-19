@@ -1,0 +1,14 @@
+{
+  "snapshotName": "pre-milestone-3",
+  "timestamp": "2026-12-19T00:54:00+05:30",
+  "gitHeadCommit": "59be235",
+  "gitTags": [
+    "baseline-pre-m1",
+    "milestone-1-verified",
+    "milestone-2-verified"
+  ],
+  "backupBundle": "backups/pre-milestone-3.bundle",
+  "blenderPath": "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe",
+  "blenderVersion": "Blender 5.3.1",
+  "baselineTests": "12 unit files / 24 tests passing, Chrome 1920x1080 E2E passing"
+}
