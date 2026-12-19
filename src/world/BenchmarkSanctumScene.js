@@ -96,6 +96,36 @@ export function sampleTerrainHeight(x, z) {
   return h;
 }
 
+/**
+ * Computes exact walkable floor elevation including terrain, the stepped Arcane Sanctum
+ * stone terraces, and the arched stone bridge deck so characters stay cleanly grounded.
+ */
+export function sampleWalkableHeight(x, z) {
+  let y = sampleTerrainHeight(x, z);
+
+  // Octagonal Sanctum Monument stepped stone terraces (base y = 0.35)
+  const rSanctum = Math.hypot(x, z);
+  const octScale = 0.94;
+  if (rSanctum < 4.2 * octScale) {
+    y = Math.max(y, 1.53);
+  } else if (rSanctum < 5.9 * octScale) {
+    y = Math.max(y, 1.17);
+  } else if (rSanctum < 7.45 * octScale) {
+    y = Math.max(y, 0.79);
+  }
+
+  // Arched Stone Bridge deck across brook (BRIDGE_POS)
+  const bx = Math.abs(x - BRIDGE_POS.x);
+  const bz = Math.abs(z - BRIDGE_POS.z);
+  if (bx < 4.4 && bz < 1.7) {
+    const tArch = 1.0 - bx / 4.4;
+    const bridgeDeckY = 0.25 + Math.sin(tArch * Math.PI * 0.5) * 1.12;
+    y = Math.max(y, bridgeDeckY);
+  }
+
+  return y;
+}
+
 function createSculptedBoulderGeometry(seed, detail = 2, radius = 1) {
   let geo = new THREE.IcosahedronGeometry(radius, detail);
   geo.deleteAttribute('normal');

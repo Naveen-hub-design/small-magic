@@ -17,7 +17,10 @@ import { AssetStreamingManager } from './assets/AssetStreamingManager.js';
 import { WeatherSystem } from './world/WeatherSystem.js';
 import { DestructionSystem } from './physics/DestructionSystem.js';
 import { applyWebGPUNodeMaterials } from './renderer/WebGPUNodeMaterials.js';
-import { BenchmarkSanctumScene, POND_CENTER, sampleTerrainHeight } from '../world/BenchmarkSanctumScene.js';
+import { HeroAssetLoader } from './character/HeroAssetLoader.js';
+import { CharacterController } from './character/CharacterController.js';
+import { BenchmarkSanctumScene, POND_CENTER, sampleTerrainHeight, sampleWalkableHeight } from '../world/BenchmarkSanctumScene.js';
+import { CharacterShowcaseScene } from '../world/CharacterShowcaseScene.js';
 
 /**
  * Core Engine orchestrator.
@@ -86,6 +89,22 @@ export class EngineCore {
     this.resolutionScaler = new ResolutionScaler();
     this.performanceMonitor = new PerformanceMonitor({ windowSize: 300 });
     this.world = null;
+    this.showcase = null;
+    this.heroLoader = new HeroAssetLoader({
+      assetStreamingManager: this.assetStreaming,
+      resourceManager: this.resourceManager
+    });
+    this.heroController = null;
+    this.sceneMode = options.initialMode === 'showcase' ? 'showcase' : 'sanctum';
+    this.heroInput = {
+      forward: 0,
+      right: 0,
+      sprint: false,
+      walkOnly: false
+    };
+    this._heroTourAccum = 0;
+    this._heroPatrolPhase = 0;
+    this._userControlledUntilMs = 0;
 
     this.cameraMode = 'cinematic';
     this._cinematicTime = 0;
@@ -183,6 +202,29 @@ export class EngineCore {
       destructionSystem: this.destructionSystem
     });
     await this.world.build();
+
+    this.showcase = new CharacterShowcaseScene({
+      scene: this.scene,
+      materialLibrary: this.materialLibrary,
+      resourceManager: this.resourceManager
+    });
+    this.showcase.build();
+
+    const heroBundle = await this.heroLoader.loadHeroInstance({
+      heroAssetId: 'hero_arcane_warden',
+      staffAssetId: 'arcane_warden_staff',
+      profileId: this.profile.id
+    });
+    this.heroController = new CharacterController({
+      heroBundle,
+      sampleGroundY: (x, z) => (this.sceneMode === 'showcase' ? 0 : sampleWalkableHeight(x, z)),
+      boundsRadius: 30,
+      initialPosition: [-1.4, sampleWalkableHeight(-1.4, 8.2), 8.2],
+      initialYaw: 0.35,
+      rootMotionMode: this.sceneMode === 'showcase' ? 'inPlace' : 'extractDelta'
+    });
+    this.scene.add(this.heroController.root);
+
     if (this.rendererAdapter.backend === 'webgpu') {
       await applyWebGPUNodeMaterials(this.scene);
     }
@@ -192,11 +234,12 @@ export class EngineCore {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.06;
     this.controls.maxPolarAngle = Math.PI * 0.485;
-    this.controls.minDistance = 5;
+    this.controls.minDistance = 0.45;
     this.controls.maxDistance = 68;
     this.controls.target.set(0, 2.5, 0);
     this.controls.enabled = this.cameraMode === 'orbit';
 
+    this.setSceneMode(this.sceneMode);
     this.applyGraphicsProfile(this.profile.id);
     const tCompile0 = performance.now();
     await this.rendererAdapter.compile(this.scene, this.camera);
@@ -235,6 +278,7 @@ export class EngineCore {
     this.materialLibrary.setProfileOptions({
       anisotropy: Math.min(this.profile.anisotropy, this.capabilities?.maxAnisotropy || 8)
     });
+    this.heroController?.bundle?.applyProfileQuality(this.profile.id);
     this.shadowManager?.applyProfile(this.scene, this.profile);
     this.postProcessing?.applyProfile(this.profile);
     this._applyRendererResolution();
@@ -266,10 +310,100 @@ export class EngineCore {
     if (this.controls) {
       this.controls.enabled = this.cameraMode === 'orbit';
       if (this.cameraMode === 'orbit') {
-        this.controls.target.set(0, 2.5, 0);
+        if (this.sceneMode === 'showcase') {
+          this.controls.target.set(0, 1.0, 0);
+        } else {
+          this.controls.target.set(0, 2.5, 0);
+        }
         this.controls.update();
       }
     }
+  }
+
+  setSceneMode(mode) {
+    const next = mode === 'showcase' ? 'showcase' : 'sanctum';
+    this.sceneMode = next;
+    const isShowcase = next === 'showcase';
+
+    if (this.world?.root) this.world.root.visible = !isShowcase;
+    this.showcase?.setActive(isShowcase);
+    if (this.weatherSystem?.group) {
+      this.weatherSystem.group.visible = !isShowcase;
+    }
+
+    if (this.scene.fog) {
+      this.scene.fog.density = isShowcase ? 0.0012 : 0.0076;
+    }
+
+    if (this.heroController) {
+      if (isShowcase) {
+        this.heroController.setRootMotionMode('inPlace');
+        this.heroController.setPosition(0, 0, 0, 0.25);
+        this.heroController.playAnimation('Idle_Breathing', { force: true });
+        this.camera.position.set(0.82, 1.34, 2.75);
+        this.camera.lookAt(0, 0.90, 0);
+      } else {
+        this.heroController.setRootMotionMode('extractDelta');
+        this.heroController.setPosition(-1.4, sampleWalkableHeight(-1.4, 8.2), 8.2, 0.35);
+        this.heroController.playAnimation('Idle_Breathing', { force: true });
+        this.camera.fov = 52;
+        this.camera.updateProjectionMatrix();
+        this._shadowFocus.set(0, 0, 0);
+      }
+    }
+
+    if (this.controls) {
+      if (isShowcase) {
+        this.controls.target.set(0, 1.0, 0);
+      } else {
+        this.controls.target.set(0, 2.5, 0);
+      }
+      this.controls.update();
+    }
+    this.performanceMonitor?.resetRollingWindow();
+  }
+
+  setShowcasePreset(presetId) {
+    this.showcase?.setPreset(presetId);
+    if (this.sceneMode !== 'showcase') {
+      this.setSceneMode('showcase');
+    }
+  }
+
+  setHeroInput(partialInput) {
+    Object.assign(this.heroInput, partialInput);
+    if (Math.hypot(this.heroInput.forward, this.heroInput.right) > 0.05) {
+      this._userControlledUntilMs = performance.now() + 8000;
+    }
+  }
+
+  playHeroAnimation(clipName) {
+    if (!this.heroController) return false;
+    this._userControlledUntilMs = performance.now() + 6000;
+    if (this.showcase && this.sceneMode === 'showcase' && this.showcase.autoTourActive) {
+      this.showcase.autoTourActive = false;
+      this.showcase.activePreset = 'fullBody';
+    }
+    return this.heroController.playAnimation(clipName, { force: true });
+  }
+
+  setHeroExpression(expressionName) {
+    if (!this.heroController) return;
+    this.heroController.animation.setExpressionOverride(expressionName === 'Auto' ? null : expressionName);
+  }
+
+  triggerHeroAction(action) {
+    if (!this.heroController) return false;
+    this._userControlledUntilMs = performance.now() + 6000;
+    if (action === 'jump') return this.heroController.triggerJump();
+    if (action === 'dodge') return this.heroController.triggerDodge();
+    if (action === 'attack') return this.heroController.triggerStaffAttack();
+    if (action === 'melee') return this.heroController.triggerMeleeAttack();
+    if (action === 'spell') return this.heroController.triggerSpellCast();
+    if (action === 'charge') return this.heroController.triggerSpellPrepare();
+    if (action === 'hit') return this.heroController.triggerHitReact();
+    if (action === 'victory') return this.heroController.triggerVictory();
+    return false;
   }
 
   setTimeOfDay(presetId, immediate = false) {
@@ -370,7 +504,12 @@ export class EngineCore {
     const dt = Math.min(0.1, rawDeltaMs / 1000);
     this._elapsedTime += dt;
 
-    if (this.cameraMode === 'cinematic' && this.world) {
+    if (this.sceneMode === 'showcase') {
+      this.showcase?.update(this._elapsedTime, dt, this.camera, this.heroController, this.cameraMode !== 'orbit');
+      if (this.cameraMode === 'orbit' && this.controls) {
+        this.controls.update();
+      }
+    } else if (this.cameraMode === 'cinematic' && this.world) {
       this._cinematicTime += dt / 24.0;
       this.world.sampleCinematicCamera(this._cinematicTime, this._camPosTmp, this._camLookTmp);
       this.camera.position.copy(this._camPosTmp);
@@ -389,12 +528,77 @@ export class EngineCore {
     this.lightingManager.update(this._elapsedTime, dt);
     const lightingState = this.lightingManager.getLiveLightingState();
 
-    this.environmentRenderer.syncLightingAndWeather(lightingState, weatherState);
-    this.environmentRenderer.update(this._elapsedTime);
+    if (this.sceneMode === 'showcase') {
+      // Clear crisp studio ambiance during Character Showcase
+      this.scene.fog?.color.set('#141c2b');
+      this.scene.background = new THREE.Color('#141c2b');
+      if (this.environmentRenderer.skyMesh) this.environmentRenderer.skyMesh.visible = false;
+      if (this.environmentRenderer.horizonMesh) this.environmentRenderer.horizonMesh.visible = false;
+    } else {
+      if (this.environmentRenderer.skyMesh) this.environmentRenderer.skyMesh.visible = true;
+      if (this.environmentRenderer.horizonMesh) this.environmentRenderer.horizonMesh.visible = true;
+      this.environmentRenderer.syncLightingAndWeather(lightingState, weatherState);
+      this.environmentRenderer.update(this._elapsedTime);
+    }
+
+    if (this.heroController) {
+      if (this.sceneMode === 'sanctum') {
+        const now = performance.now();
+        const camDirYaw = Math.atan2(this.camera.position.x - this.heroController.position.x, this.camera.position.z - this.heroController.position.z) + Math.PI;
+        if (now > this._userControlledUntilMs) {
+          // Ambient grounded Sanctum hero choreography: patrol plaza perimeter & cast arcane salute
+          this._heroPatrolPhase = (this._heroPatrolPhase + dt) % 14.0;
+          if (this._heroPatrolPhase < 4.5) {
+            this.heroController.update(dt, { forward: 0, right: 0, cameraYaw: camDirYaw });
+          } else if (this._heroPatrolPhase < 9.5) {
+            // Walk gently around Sanctum courtyard approach without foot sliding
+            const angle = (this._heroPatrolPhase - 4.5) * 0.45;
+            const targetX = -1.4 + Math.sin(angle) * 2.2;
+            const targetZ = 8.2 + (Math.cos(angle) - 1.0) * 1.1;
+            const dx = targetX - this.heroController.position.x;
+            const dz = targetZ - this.heroController.position.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist > 0.15) {
+              const worldMoveYaw = Math.atan2(dx, dz);
+              this.heroController.update(dt, { forward: 1, right: 0, walkOnly: true, cameraYaw: worldMoveYaw });
+            } else {
+              this.heroController.update(dt, { forward: 0, right: 0 });
+            }
+          } else if (this._heroPatrolPhase < 10.1) {
+            if (this.heroController.animation.getCurrentState() !== 'Spell_Prepare') {
+              this.heroController.triggerSpellPrepare();
+            }
+            this.heroController.update(dt, { forward: 0, right: 0 });
+          } else if (this._heroPatrolPhase < 12.2) {
+            this.heroController.update(dt, { forward: 0, right: 0 });
+          } else if (this._heroPatrolPhase < 12.6) {
+            if (this.heroController.animation.getCurrentState() !== 'Spell_Cast') {
+              this.heroController.triggerSpellCast();
+            }
+            this.heroController.update(dt, { forward: 0, right: 0 });
+          } else {
+            this.heroController.update(dt, { forward: 0, right: 0 });
+          }
+        } else {
+          this.heroController.update(dt, { ...this.heroInput, cameraYaw: camDirYaw });
+        }
+      } else {
+        // Showcase mode plays selected or tour clips in place without zero-velocity idle snapping
+        this.heroController.update(dt, { forward: 0, right: 0, suppressLocomotion: true });
+      }
+      this.heroController.bundle.lodGroup.update(this.camera);
+    }
 
     this.destructionSystem.update(dt);
-    this.world?.update(this._elapsedTime, this.camera, weatherState);
+    if (this.sceneMode === 'sanctum') {
+      this.world?.update(this._elapsedTime, this.camera, weatherState);
+    }
 
+    this._shadowFocus.copy(
+      this.sceneMode === 'showcase'
+        ? this.heroController?.position ?? new THREE.Vector3(0, 0, 0)
+        : new THREE.Vector3(0, 0, 0)
+    );
     this.shadowManager?.setSunPosition(lightingState.sunPos);
     this.shadowManager?.update(this._shadowFocus);
 
@@ -436,6 +640,8 @@ export class EngineCore {
     snapshot.weather = this.weatherSystem.targetPresetId;
     snapshot.culling = this.cullingSystem.getStats();
     snapshot.destruction = this.destructionSystem.getStats();
+    snapshot.sceneMode = this.sceneMode;
+    snapshot.hero = this.heroController?.getDiagnostics(this.camera) ?? null;
 
     this._hudAccumulator += rawDeltaMs;
     if (this.onTelemetry && this._hudAccumulator >= 120) {
@@ -466,6 +672,9 @@ export class EngineCore {
       destruction: this.destructionSystem.getStats(),
       weather: this.weatherSystem.targetPresetId,
       timeOfDay: this.lightingManager.currentPresetId,
+      sceneMode: this.sceneMode,
+      showcase: this.showcase?.getTourState() ?? null,
+      hero: this.heroController?.getDiagnostics(this.camera) ?? null,
       lastBenchmark: this.performanceMonitor.getLastBenchmarkResult()
     };
   }
@@ -481,6 +690,7 @@ export class EngineCore {
   dispose() {
     this.stop();
     this.controls?.dispose();
+    this.heroController?.dispose();
     this.assetStreaming.dispose();
     this.destructionSystem.dispose();
     this.lightingManager.dispose();

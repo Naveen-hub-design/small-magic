@@ -28,8 +28,10 @@ test.describe('Magic Game Engine Milestone 2 — Chrome Verification', () => {
     const diagnostics = await page.evaluate(() => window.__MAGIC_ENGINE__.getDiagnostics());
     expect(diagnostics.capabilities.webgl2Supported).toBe(true);
     expect(diagnostics.rendererSelection.activeBackend).toBe('webgl2');
-    expect(diagnostics.streaming.loadedTemplates).toBe(7);
-    expect(diagnostics.streaming.activeInstances).toBeGreaterThanOrEqual(15);
+    expect(diagnostics.streaming.loadedTemplates).toBeGreaterThanOrEqual(9);
+    expect(diagnostics.streaming.activeInstances).toBeGreaterThanOrEqual(17);
+    expect(diagnostics.hero).not.toBeNull();
+    expect(diagnostics.hero.animation.clipCount).toBe(25);
     expect(diagnostics.destruction.totalDestructibles).toBe(6);
     expect(diagnostics.culling.lodCount).toBeGreaterThanOrEqual(20);
     expect(diagnostics.vegetation.grassTufts).toBeGreaterThan(4000);

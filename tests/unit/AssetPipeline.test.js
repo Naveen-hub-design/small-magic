@@ -20,7 +20,9 @@ describe('Asset Pipeline & Validation', () => {
 
     const existing = new Set();
     for (const asset of manifest.assets) {
-      for (const p of [asset.sourcePath, asset.compressedPath, ...(asset.ktx2Textures || [])]) {
+      const deps = [asset.sourcePath, asset.compressedPath, ...(asset.ktx2Textures || [])];
+      if (asset.blendSourcePath) deps.push(asset.blendSourcePath);
+      for (const p of deps) {
         try {
           await fs.access(path.join(root, p));
           existing.add(p);
@@ -36,6 +38,11 @@ describe('Asset Pipeline & Validation', () => {
     for (const cat of ASSET_CATEGORIES) {
       expect(report.categoryCounts[cat]).toBeGreaterThanOrEqual(2);
     }
+
+    const heroEntry = manifest.assets.find((a) => a.id === 'hero_arcane_warden');
+    expect(heroEntry).toBeDefined();
+    expect(heroEntry.skeleton?.isRigged).toBe(true);
+    expect(heroEntry.animations?.length).toBeGreaterThanOrEqual(25);
   });
 
   it('decodes and validates real Meshopt + KTX2 compressed GLB assets from disk', async () => {

@@ -117,25 +117,33 @@ export class AssetStreamingManager {
     const loadTimeMs = Number((performance.now() - t0).toFixed(2));
 
     const lodMeshes = new Map();
+    const lodGroups = new Map();
     gltf.scene.traverse((obj) => {
       if (!obj.isMesh) return;
-      const match = /_LOD(\d+)\b/i.exec(obj.name || '');
+      const match = /_LOD(\d+)\b/i.exec(obj.name || '') || /_LOD(\d+)\b/i.exec(obj.parent?.name || '');
       const level = match ? Number(match[1]) : 0;
       if (!lodMeshes.has(level)) {
         lodMeshes.set(level, obj);
       }
+      if (!lodGroups.has(level)) {
+        lodGroups.set(level, []);
+      }
+      lodGroups.get(level).push(obj);
       obj.castShadow = true;
       obj.receiveShadow = true;
       obj.userData.eligibleShadowCaster = true;
       obj.userData.shadowPriority = entry.category === 'hero' ? 10 : entry.category === 'standard' ? 6 : 7;
 
-      const mat = obj.material;
-      if (mat && this.resourceManager) {
-        this.resourceManager.registerGeometry(`${assetId}_lod${level}_geo`, obj.geometry, entry.category);
-        this.resourceManager.registerMaterial(`${assetId}_mat`, mat, entry.category);
-        for (const slot of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
-          if (mat[slot]) {
-            this.resourceManager.registerTexture(`${assetId}_${slot}_${mat[slot].uuid}`, mat[slot], entry.category);
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      if (this.resourceManager) {
+        this.resourceManager.registerGeometry(`${assetId}_lod${level}_${obj.uuid.slice(0, 6)}_geo`, obj.geometry, entry.category);
+        for (const mat of mats) {
+          if (!mat) continue;
+          this.resourceManager.registerMaterial(`${assetId}_mat_${mat.name || mat.uuid.slice(0, 6)}`, mat, entry.category);
+          for (const slot of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
+            if (mat[slot]) {
+              this.resourceManager.registerTexture(`${assetId}_${slot}_${mat[slot].uuid}`, mat[slot], entry.category);
+            }
           }
         }
       }
@@ -145,7 +153,9 @@ export class AssetStreamingManager {
       id: assetId,
       entry,
       templateScene: gltf.scene,
+      animations: gltf.animations || [],
       lodMeshes,
+      lodGroups,
       instances: new Set(),
       loadTimeMs,
       lastUsedMs: performance.now()
@@ -182,14 +192,32 @@ export class AssetStreamingManager {
 
     const sortedLevels = Array.from(record.lodMeshes.keys()).sort((a, b) => a - b);
     sortedLevels.forEach((lvl, idx) => {
-      const srcMesh = record.lodMeshes.get(lvl);
-      const clone = new THREE.Mesh(srcMesh.geometry, srcMesh.material);
-      clone.name = `${assetId}_LOD${lvl}`;
-      clone.castShadow = opts.castShadow ?? lvl < 2;
-      clone.receiveShadow = opts.receiveShadow ?? true;
-      clone.userData.eligibleShadowCaster = clone.castShadow;
-      clone.userData.shadowPriority = opts.shadowPriority ?? srcMesh.userData.shadowPriority ?? 6;
-      lod.addLevel(clone, distances[idx] ?? idx * 24);
+      const levelGroup = record.lodGroups?.get(lvl);
+      const meshesForLevel = levelGroup && levelGroup.length > 0 ? levelGroup : [record.lodMeshes.get(lvl)];
+
+      if (meshesForLevel.length === 1) {
+        const srcMesh = meshesForLevel[0];
+        const clone = new THREE.Mesh(srcMesh.geometry, srcMesh.material);
+        clone.name = `${assetId}_LOD${lvl}`;
+        clone.castShadow = opts.castShadow ?? lvl < 2;
+        clone.receiveShadow = opts.receiveShadow ?? true;
+        clone.userData.eligibleShadowCaster = clone.castShadow;
+        clone.userData.shadowPriority = opts.shadowPriority ?? srcMesh.userData.shadowPriority ?? 6;
+        lod.addLevel(clone, distances[idx] ?? idx * 24);
+      } else {
+        const grp = new THREE.Group();
+        grp.name = `${assetId}_LOD${lvl}`;
+        for (const srcMesh of meshesForLevel) {
+          const clone = new THREE.Mesh(srcMesh.geometry, srcMesh.material);
+          clone.name = srcMesh.name || `${assetId}_LOD${lvl}_part`;
+          clone.castShadow = opts.castShadow ?? lvl < 2;
+          clone.receiveShadow = opts.receiveShadow ?? true;
+          clone.userData.eligibleShadowCaster = clone.castShadow;
+          clone.userData.shadowPriority = opts.shadowPriority ?? srcMesh.userData.shadowPriority ?? 6;
+          grp.add(clone);
+        }
+        lod.addLevel(grp, distances[idx] ?? idx * 24);
+      }
     });
 
     record.instances.add(lod);

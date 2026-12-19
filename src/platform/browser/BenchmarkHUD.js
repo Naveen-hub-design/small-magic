@@ -2,9 +2,11 @@ import { PROFILE_ORDER } from '../../engine/config/GraphicsProfiles.js';
 import { GPU_BUDGET_TIERS } from '../../engine/config/GPUBudgets.js';
 import { TIME_OF_DAY_PRESETS } from '../../engine/renderer/LightingManager.js';
 import { WEATHER_PRESETS } from '../../engine/world/WeatherSystem.js';
+import { HERO_ANIMATION_STATES } from '../../engine/character/AnimationStateMachine.js';
+import { SHOWCASE_CAMERA_PRESETS } from '../../world/CharacterShowcaseScene.js';
 
 /**
- * Glassmorphic telemetry & engine control HUD for Milestone 2 verification.
+ * Glassmorphic telemetry & engine control HUD for Milestone 3 verification.
  */
 export class BenchmarkHUD {
   /**
@@ -13,6 +15,11 @@ export class BenchmarkHUD {
    *   onProfileChange: (profileId: string) => void,
    *   onTierChange: (tierId: string) => void,
    *   onCameraModeChange: (mode: 'cinematic' | 'orbit') => void,
+   *   onSceneModeChange?: (mode: 'sanctum' | 'showcase') => void,
+   *   onShowcasePresetChange?: (presetId: string) => void,
+   *   onPlayHeroAnim?: (clipName: string) => void,
+   *   onHeroExpressionChange?: (exp: string) => void,
+   *   onHeroAction?: (action: string) => void,
    *   onAdaptiveToggle: (enabled: boolean) => void,
    *   onTimeOfDayChange: (presetId: string) => void,
    *   onWeatherChange: (presetId: string) => void,
@@ -39,7 +46,7 @@ export class BenchmarkHUD {
       <div class="hud-panel hud-top-left">
         <div class="hud-header">
           <div>
-            <div class="hud-badge">MILESTONE 2 · PREMIUM ENVIRONMENT</div>
+            <div class="hud-badge">MILESTONE 3 · HERO CHARACTER & ANIMATION</div>
             <h1 class="hud-title">MAGIC GAME ENGINE</h1>
           </div>
           <button id="btn-hud-hide" class="hud-btn hud-btn-ghost" title="Toggle HUD (H)">Hide</button>
@@ -84,9 +91,47 @@ export class BenchmarkHUD {
           <span data-field="culling">Cull/LOD: --</span>
           <span data-field="destruct">Props: --</span>
         </div>
+        <div class="hud-status-row">
+          <span data-field="hero">Hero: --</span>
+          <span data-field="herolod">Hero LOD: --</span>
+        </div>
       </div>
 
       <div class="hud-panel hud-top-right">
+        <div class="control-group">
+          <label class="control-label">Scene Mode & Showcase Camera</label>
+          <div class="btn-row" style="margin-bottom:5px">
+            <button id="btn-scene-sanctum" class="hud-btn active">Sanctum World</button>
+            <button id="btn-scene-showcase" class="hud-btn">Hero Showcase</button>
+            <select id="select-showcase-preset" class="hud-select" style="flex:1;min-width:110px">
+              ${Object.entries(SHOWCASE_CAMERA_PRESETS)
+                .map(([id, cfg]) => `<option value="${id}">${cfg.label}</option>`)
+                .join('')}
+            </select>
+          </div>
+          <div class="select-grid" style="margin-bottom:5px">
+            <select id="select-hero-anim" class="hud-select">
+              ${Object.keys(HERO_ANIMATION_STATES)
+                .map((clip) => `<option value="${clip}">${clip}</option>`)
+                .join('')}
+            </select>
+            <select id="select-hero-exp" class="hud-select">
+              <option value="Auto">Expr: Auto</option>
+              <option value="Smile">Expr: Smile</option>
+              <option value="CastFocus">Expr: CastFocus</option>
+              <option value="Effort">Expr: Effort</option>
+              <option value="HitWince">Expr: HitWince</option>
+              <option value="Blink">Expr: Blink</option>
+            </select>
+          </div>
+          <div class="btn-row">
+            <button id="btn-hero-play" class="hud-btn hud-btn-accent">Play Clip</button>
+            <button class="hud-btn" data-hero-action="attack">Attack</button>
+            <button class="hud-btn" data-hero-action="spell">Cast</button>
+            <button class="hud-btn" data-hero-action="jump">Jump</button>
+            <button class="hud-btn" data-hero-action="dodge">Dodge</button>
+          </div>
+        </div>
         <div class="control-group">
           <label class="control-label">Graphics Profile</label>
           <div class="btn-row" id="profile-buttons">
@@ -216,6 +261,45 @@ export class BenchmarkHUD {
 
     root.querySelector('#btn-hud-hide').addEventListener('click', () => this.setVisible(false));
     root.querySelector('#btn-hud-restore').addEventListener('click', () => this.setVisible(true));
+
+    root.querySelector('#btn-scene-sanctum').addEventListener('click', () => {
+      this.setSceneModeActive('sanctum');
+      this.callbacks.onSceneModeChange?.('sanctum');
+    });
+
+    root.querySelector('#btn-scene-showcase').addEventListener('click', () => {
+      this.setSceneModeActive('showcase');
+      this.callbacks.onSceneModeChange?.('showcase');
+    });
+
+    root.querySelector('#select-showcase-preset').addEventListener('change', (e) => {
+      this.setSceneModeActive('showcase');
+      this.callbacks.onShowcasePresetChange?.(e.target.value);
+    });
+
+    root.querySelector('#btn-hero-play').addEventListener('click', () => {
+      const clip = root.querySelector('#select-hero-anim').value;
+      this.callbacks.onPlayHeroAnim?.(clip);
+    });
+
+    root.querySelector('#select-hero-anim').addEventListener('change', (e) => {
+      this.callbacks.onPlayHeroAnim?.(e.target.value);
+    });
+
+    root.querySelector('#select-hero-exp').addEventListener('change', (e) => {
+      this.callbacks.onHeroExpressionChange?.(e.target.value);
+    });
+
+    root.querySelectorAll('[data-hero-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.callbacks.onHeroAction?.(btn.getAttribute('data-hero-action'));
+      });
+    });
+  }
+
+  setSceneModeActive(mode) {
+    this.root.querySelector('#btn-scene-sanctum')?.classList.toggle('active', mode === 'sanctum');
+    this.root.querySelector('#btn-scene-showcase')?.classList.toggle('active', mode === 'showcase');
   }
 
   setVisible(visible) {
@@ -283,6 +367,14 @@ export class BenchmarkHUD {
     if (snapshot.destruction && this.fields.destruct) {
       const d = snapshot.destruction;
       this.fields.destruct.textContent = `Props: ${d.intactCount}/${d.totalDestructibles} · Debris: ${d.activeDebris}`;
+    }
+
+    if (snapshot.hero && this.fields.hero) {
+      const h = snapshot.hero;
+      this.fields.hero.textContent = `Hero: ${h.animation?.state || '--'} (${h.animation?.clipCount || 0} clips)`;
+      if (this.fields.herolod) {
+        this.fields.herolod.textContent = `${h.lod?.currentLevelName?.replace('Hero_ArcaneWarden_', '') || 'LOD0'} (${h.lod?.activeTriangles || 0} tris)`;
+      }
     }
 
     const benchBtn = this.root.querySelector('#btn-run-bench');

@@ -16,6 +16,7 @@ export class EnvironmentRenderer {
     this.scene = scene;
     this.resourceManager = resourceManager;
     this.skyMesh = null;
+    this.horizonMesh = null;
     this.skyUniforms = null;
     this.waterMeshes = [];
     this.waterUniforms = null;
@@ -194,6 +195,7 @@ export class EnvironmentRenderer {
 
     const mountains = new THREE.Mesh(geo, mat);
     mountains.name = 'DistantHorizonMountains';
+    this.horizonMesh = mountains;
     mountains.userData.neverCastShadow = true;
     mountains.userData.excludeFromAO = true;
     this.resourceManager.registerGeometry('env_mountains_geo', geo, 'environment');
