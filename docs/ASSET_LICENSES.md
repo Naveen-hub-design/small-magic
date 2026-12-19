@@ -13,6 +13,7 @@ All Milestone 2 and Milestone 3 assets (environment geometry, props, character m
 | `arcane_warden_staff` | `hero` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/hero/arcane_warden_staff.glb` | `public/assets/compressed/hero/arcane_warden_staff.glb` |
 | `arcane_waystone_arch` | `hero` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/hero/arcane_waystone_arch.glb` | `public/assets/compressed/hero/arcane_waystone_arch.glb` |
 | `hero_arcane_warden` | `hero` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/hero/hero_arcane_warden.glb` | `public/assets/compressed/hero/hero_arcane_warden.glb` |
+| `hero_magic_animations` (M6 supplemental) | `hero` | `CC0-1.0` | Magic Game Engine Blender 5.3.1 Pipeline | `assets/source/hero/hero_magic_animations.blend` | `public/assets/hero_magic_animations.glb` |
 | `sanctum_obelisk` | `hero` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/hero/sanctum_obelisk.glb` | `public/assets/compressed/hero/sanctum_obelisk.glb` |
 | `bridge_lantern_post` | `standard` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/standard/bridge_lantern_post.glb` | `public/assets/compressed/standard/bridge_lantern_post.glb` |
 | `destructible_crate` | `standard` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/standard/destructible_crate.glb` | `public/assets/compressed/standard/destructible_crate.glb` |
