@@ -3,6 +3,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { CharacterAttachmentManager } from './CharacterAttachmentManager.js';
 
 export const HERO_PROFILE_LOD_CONFIG = Object.freeze({
+  VERY_LOW: { distances: [0, 4, 11], forceMinLOD: 1, castShadowLODMax: -1 },
   LOW: { distances: [0, 7, 16], forceMinLOD: 1, castShadowLODMax: 1 },
   MEDIUM: { distances: [0, 12, 26], forceMinLOD: 0, castShadowLODMax: 1 },
   HIGH: { distances: [0, 20, 42], forceMinLOD: 0, castShadowLODMax: 1 },

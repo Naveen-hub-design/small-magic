@@ -40,7 +40,10 @@ export class RendererCapabilities {
       halfFloatRenderTarget: false,
       floatRenderTarget: false,
       devicePixelRatio: typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1,
+      screenWidth: typeof window !== 'undefined' ? window.screen?.width || window.innerWidth || 1920 : 1920,
+      screenHeight: typeof window !== 'undefined' ? window.screen?.height || window.innerHeight || 1080 : 1080,
       hardwareConcurrency: nav?.hardwareConcurrency ?? 4,
+      deviceMemoryGB: nav?.deviceMemory ?? null,
       gpuTier: classifyGPUTier('', { overrideTierId: options.gpuTierOverride })
     };
 

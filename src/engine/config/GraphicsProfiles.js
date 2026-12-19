@@ -3,9 +3,50 @@
  * 1920x1080 target output across RTX 2050 4GB, RTX 3050 4GB, and RTX 3050 6GB.
  */
 
-export const PROFILE_ORDER = Object.freeze(['LOW', 'MEDIUM', 'HIGH', 'ULTRA']);
+export const PROFILE_ORDER = Object.freeze(['VERY_LOW', 'LOW', 'MEDIUM', 'HIGH', 'ULTRA']);
 
 export const GRAPHICS_PROFILES = Object.freeze({
+  VERY_LOW: Object.freeze({
+    id: 'VERY_LOW',
+    label: 'Very Low (Integrated / Low-Spec)',
+    targetFps: 60,
+    adaptiveResolution: true,
+    initialScale: 0.58,
+    minScale: 0.45,
+    maxScale: 0.72,
+    maxPixelRatio: 1.0,
+    textureResolutionScale: 0.25,
+    anisotropy: 1,
+    shadows: Object.freeze({
+      enabled: true,
+      mapSize: 256,
+      bias: -0.0006,
+      normalBias: 0.035,
+      frustumHalfExtent: 18,
+      maxShadowCasters: 2
+    }),
+    postProcessing: Object.freeze({
+      enabled: true,
+      gtaoEnabled: false,
+      gtaoScale: 0.5,
+      gtaoSamples: 4,
+      bloomEnabled: false,
+      bloomStrength: 0.0,
+      bloomRadius: 0.2,
+      bloomThreshold: 1.4,
+      colorGradingEnabled: false,
+      fxaaEnabled: false
+    }),
+    environment: Object.freeze({
+      grassCount: 650,
+      flowerCount: 90,
+      particleCount: 55,
+      lodDistanceScale: 0.52,
+      envMapSize: 64,
+      waterQuality: 0
+    })
+  }),
+
   LOW: Object.freeze({
     id: 'LOW',
     label: 'Low (Conservative 4GB)',

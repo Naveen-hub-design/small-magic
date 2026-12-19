@@ -32,8 +32,10 @@ export class ResolutionScaler {
 
   configureFromProfile(profile, gpuTier) {
     this.targetFps = profile.targetFps ?? 60;
-    this.minScale = Math.max(profile.minScale, gpuTier?.minInternalScale ?? profile.minScale);
-    this.maxScale = Math.min(profile.maxScale, gpuTier?.maxInternalScale ?? profile.maxScale);
+    const safeTierMin = Math.min(profile.maxScale, gpuTier?.minInternalScale ?? profile.minScale);
+    const safeTierMax = Math.max(profile.minScale, gpuTier?.maxInternalScale ?? profile.maxScale);
+    this.minScale = Math.max(profile.minScale, safeTierMin);
+    this.maxScale = Math.min(profile.maxScale, safeTierMax);
     this.enabled = profile.adaptiveResolution !== false;
     this.currentScale = this._clamp(profile.initialScale);
     this._cooldownFrames = 20;

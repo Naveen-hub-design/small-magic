@@ -1,22 +1,25 @@
 import * as THREE from 'three';
+import { COLLISION_GROUPS } from './CollisionLayers.js';
 
 /**
- * Pooled Destruction Scaffolding for Milestone 2.
- * Provides Rapier-ready collider & fracture descriptors, bounded instanced
- * wood/stone debris pools, pooled impact burst particles, and deterministic
- * prop reset/lifecycle without claiming Rapier runtime simulation is integrated yet.
+ * Pooled Destruction System supporting optional Rapier 3D colliders for intact
+ * destructible props while maintaining bounded instanced wood/stone debris and particles.
  */
 export class DestructionSystem {
   /**
    * @param {{
    *   scene: THREE.Scene,
    *   sampleHeight: (x: number, z: number) => number,
+   *   physicsWorld?: import('./PhysicsWorld.js').PhysicsWorld | null,
+   *   physicsFactory?: import('./PhysicsBodyFactory.js').PhysicsBodyFactory | null,
    *   onImpact?: (position: THREE.Vector3, kind: string) => void
    * }} options
    */
   constructor(options) {
     this.scene = options.scene;
     this.sampleHeight = options.sampleHeight;
+    this.physicsWorld = options.physicsWorld ?? null;
+    this.physicsFactory = options.physicsFactory ?? null;
     this.onImpact = options.onImpact ?? null;
 
     this.props = []; // { id, kind: 'wood' | 'stone', mesh, originPos, originRot, collider, intact }
@@ -146,6 +149,7 @@ export class DestructionSystem {
   registerDestructible(entry) {
     if (!this._initialized) this.initialize();
 
+    const isRapierReady = Boolean(this.physicsWorld?.initialized && !this.physicsWorld.disposed && this.physicsFactory);
     const prop = {
       id: entry.id,
       kind: entry.kind,
@@ -153,6 +157,7 @@ export class DestructionSystem {
       originPos: entry.object.position.clone(),
       originRot: entry.object.rotation.clone(),
       intact: true,
+      _physicsHandle: null,
       collider: {
         shape: entry.collider.shape,
         halfExtents: [...entry.collider.halfExtents],
@@ -160,9 +165,46 @@ export class DestructionSystem {
         friction: entry.collider.friction ?? 0.65,
         restitution: entry.collider.restitution ?? 0.25,
         fractureThreshold: entry.collider.fractureThreshold ?? 12,
-        isRapierBacked: false // Rapier integration scheduled for Milestone 5
+        isRapierBacked: isRapierReady
       }
     };
+
+    if (isRapierReady) {
+      const hx = prop.collider.halfExtents[0];
+      const hy = prop.collider.halfExtents[1];
+      const hz = prop.collider.halfExtents[2];
+      const center = [
+        entry.object.position.x,
+        entry.object.position.y + hy,
+        entry.object.position.z
+      ];
+      const meta = {
+        tag: 'destructible',
+        destructibleId: prop.id,
+        kind: prop.kind,
+        surface: prop.kind
+      };
+      prop._physicsHandle =
+        prop.collider.shape === 'cylinder'
+          ? this.physicsFactory.createStaticCylinder({
+              center,
+              halfHeight: hy,
+              radius: hx,
+              collisionGroups: COLLISION_GROUPS.DESTRUCTIBLE_PROP,
+              friction: prop.collider.friction,
+              restitution: prop.collider.restitution,
+              meta
+            })
+          : this.physicsFactory.createStaticBox({
+              center,
+              halfExtents: [hx, hy, hz],
+              rotationY: entry.object.rotation.y,
+              collisionGroups: COLLISION_GROUPS.DESTRUCTIBLE_PROP,
+              friction: prop.collider.friction,
+              restitution: prop.collider.restitution,
+              meta
+            });
+    }
 
     entry.object.userData.destructibleId = prop.id;
     entry.object.traverse((child) => {
@@ -179,6 +221,9 @@ export class DestructionSystem {
 
     prop.intact = false;
     prop.object.visible = false;
+    if (prop._physicsHandle?.collider && !this.physicsWorld?.disposed) {
+      prop._physicsHandle.collider.setEnabled(false);
+    }
 
     const origin = prop.object.position;
     const pool = prop.kind === 'wood' ? this.woodPool : this.stonePool;
@@ -263,6 +308,9 @@ export class DestructionSystem {
       p.object.visible = true;
       p.object.position.copy(p.originPos);
       p.object.rotation.copy(p.originRot);
+      if (p._physicsHandle?.collider && !this.physicsWorld?.disposed) {
+        p._physicsHandle.collider.setEnabled(true);
+      }
     }
     for (const s of this.woodPool) s.active = false;
     for (const s of this.stonePool) s.active = false;
@@ -368,11 +416,22 @@ export class DestructionSystem {
         stoneDebris: this.stonePoolSize,
         particles: this.particlePoolSize
       },
-      rapierIntegrated: false
+      rapierIntegrated: Boolean(this.physicsWorld?.initialized && !this.physicsWorld.disposed)
     };
   }
 
   dispose() {
+    if (this.physicsWorld && !this.physicsWorld.disposed) {
+      for (const p of this.props) {
+        if (p._physicsHandle?.collider) {
+          this.physicsWorld.removeCollider(p._physicsHandle.collider, false);
+        }
+        if (p._physicsHandle?.body) {
+          this.physicsWorld.removeRigidBody(p._physicsHandle.body);
+        }
+        p._physicsHandle = null;
+      }
+    }
     this.woodDebrisMesh?.geometry.dispose();
     this.woodDebrisMesh?.material.dispose();
     this.stoneDebrisMesh?.geometry.dispose();

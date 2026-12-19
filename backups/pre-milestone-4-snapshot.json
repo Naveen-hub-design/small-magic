@@ -1,0 +1,19 @@
+﻿{
+    "npmVersion":  "11.9.0",
+    "nodeVersion":  "v24.14.0",
+    "tags":  [
+                 "baseline-pre-m1",
+                 "milestone-1-verified",
+                 "milestone-2-verified",
+                 "milestone-3-verified"
+             ],
+    "timestamp":  "2026-12-19T19:46:23.9738501+05:30",
+    "m3Baseline":  {
+                       "highSanctumFps":  60.3,
+                       "ultraSanctumFps":  60,
+                       "assets":  "9 assets / 0 errors",
+                       "vitest":  "13 files / 30 tests passing"
+                   },
+    "milestone":  "pre-m4",
+    "gitHead":  "5bce1be5538b68d9b1b354395833176e72ef4ca0"
+}

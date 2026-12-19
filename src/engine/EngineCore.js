@@ -19,8 +19,15 @@ import { DestructionSystem } from './physics/DestructionSystem.js';
 import { applyWebGPUNodeMaterials } from './renderer/WebGPUNodeMaterials.js';
 import { HeroAssetLoader } from './character/HeroAssetLoader.js';
 import { CharacterController } from './character/CharacterController.js';
+import { PhysicsWorld } from './physics/PhysicsWorld.js';
+import { PhysicsBodyFactory } from './physics/PhysicsBodyFactory.js';
+import { PhysicsDebugRenderer } from './physics/PhysicsDebugRenderer.js';
+import { HardwareCompatibility } from './config/HardwareCompatibility.js';
+import { AdaptiveQualityController } from './renderer/AdaptiveQualityController.js';
 import { BenchmarkSanctumScene, POND_CENTER, sampleTerrainHeight, sampleWalkableHeight } from '../world/BenchmarkSanctumScene.js';
+import { buildSanctumPhysicsColliders } from '../world/SanctumPhysicsColliders.js';
 import { CharacterShowcaseScene } from '../world/CharacterShowcaseScene.js';
+import { GameplayScene } from '../world/GameplayScene.js';
 
 /**
  * Core Engine orchestrator.
@@ -46,6 +53,7 @@ export class EngineCore {
     this.gpuTierOverride = options.gpuTierOverride ?? null;
     this.onTelemetry = options.onTelemetry ?? null;
     this.onContextEvent = options.onContextEvent ?? null;
+    this.onPauseStateChange = options.onPauseStateChange ?? null;
 
     this.capabilities = null;
     this.gpuTier = GPU_BUDGET_TIERS.RTX_3050_4GB;
@@ -74,15 +82,22 @@ export class EngineCore {
       resourceManager: this.resourceManager,
       pondCenter: POND_CENTER
     });
-    this.destructionSystem = new DestructionSystem({
-      scene: this.scene,
-      sampleHeight: sampleTerrainHeight,
-      onImpact: (pos) => {
-        // Trigger pond ripple if impact occurs close to water edge
-        const distPond = Math.hypot(pos.x - POND_CENTER.x, pos.z - POND_CENTER.z);
-        if (distPond < POND_CENTER.radiusX + 4.5) {
-          this.environmentRenderer.triggerWaterRipple(pos.x, pos.z, 1.0);
-        }
+    this.destructionSystem = null;
+    this.physicsWorld = new PhysicsWorld({
+      gravity: [0, -18.5, 0],
+      fixedTimeStep: 1 / 60,
+      maxSubSteps: 4
+    });
+    this.physicsFactory = new PhysicsBodyFactory(this.physicsWorld);
+    this.physicsDebugRenderer = null;
+    this.gameplay = null;
+    this.skipPerfProbe = Boolean(options.skipPerfProbe);
+    this.hardwareAssessment = null;
+    this.adaptiveQuality = new AdaptiveQualityController({
+      initialProfileId: options.initialProfile || 'HIGH',
+      manualOverride: Boolean(options.initialProfile),
+      onProfileStep: (nextId) => {
+        this._applyVisualProfileInternal(nextId, false);
       }
     });
 
@@ -95,7 +110,12 @@ export class EngineCore {
       resourceManager: this.resourceManager
     });
     this.heroController = null;
-    this.sceneMode = options.initialMode === 'showcase' ? 'showcase' : 'sanctum';
+    this.sceneMode =
+      options.initialMode === 'showcase'
+        ? 'showcase'
+        : options.initialMode === 'gameplay'
+          ? 'gameplay'
+          : 'sanctum';
     this.heroInput = {
       forward: 0,
       right: 0,
@@ -168,6 +188,21 @@ export class EngineCore {
     this.assetStreaming.attachRenderer(nativeRenderer);
 
     const tEnv0 = performance.now();
+    await this.physicsWorld.init();
+    this.destructionSystem = new DestructionSystem({
+      scene: this.scene,
+      sampleHeight: sampleTerrainHeight,
+      physicsWorld: this.physicsWorld,
+      physicsFactory: this.physicsFactory,
+      onImpact: (pos) => {
+        const distPond = Math.hypot(pos.x - POND_CENTER.x, pos.z - POND_CENTER.z);
+        if (distPond < POND_CENTER.radiusX + 4.5) {
+          this.environmentRenderer.triggerWaterRipple(pos.x, pos.z, 1.0);
+        }
+      }
+    });
+    this.physicsDebugRenderer = new PhysicsDebugRenderer(this.scene, this.physicsWorld);
+
     const { sunLight } = this.lightingManager.initializeDefaults();
     this.shadowManager = new ShadowManager(sunLight, this.rendererAdapter);
     this.environmentRenderer.build();
@@ -202,6 +237,7 @@ export class EngineCore {
       destructionSystem: this.destructionSystem
     });
     await this.world.build();
+    buildSanctumPhysicsColliders(this.physicsFactory);
 
     this.showcase = new CharacterShowcaseScene({
       scene: this.scene,
@@ -225,6 +261,17 @@ export class EngineCore {
     });
     this.scene.add(this.heroController.root);
 
+    this.gameplay = new GameplayScene({
+      scene: this.scene,
+      camera: this.camera,
+      canvas: this.canvas,
+      physicsWorld: this.physicsWorld,
+      physicsFactory: this.physicsFactory,
+      heroController: this.heroController,
+      destructionSystem: this.destructionSystem,
+      onPauseStateChange: (paused) => this.onPauseStateChange?.(paused)
+    });
+
     if (this.rendererAdapter.backend === 'webgpu') {
       await applyWebGPUNodeMaterials(this.scene);
     }
@@ -237,13 +284,30 @@ export class EngineCore {
     this.controls.minDistance = 0.45;
     this.controls.maxDistance = 68;
     this.controls.target.set(0, 2.5, 0);
-    this.controls.enabled = this.cameraMode === 'orbit';
+    this.controls.enabled = this.cameraMode === 'orbit' && this.sceneMode !== 'gameplay';
 
     this.setSceneMode(this.sceneMode);
-    this.applyGraphicsProfile(this.profile.id);
+    this._applyVisualProfileInternal(this.profile.id, false);
     const tCompile0 = performance.now();
     await this.rendererAdapter.compile(this.scene, this.camera);
     this.bootTimings.shaderCompileMs = Number((performance.now() - tCompile0).toFixed(1));
+
+    // Perform brief representative GPU warmup probe to assess real hardware speed alongside GPU tier
+    let probeResult = { avgMs: null, samples: 0 };
+    if (!this.skipPerfProbe && this.sceneMode === 'gameplay') {
+      probeResult = HardwareCompatibility.runStartupPerformanceProbe(
+        (dt) => this.rendererAdapter.render(this.scene, this.camera, dt),
+        3
+      );
+    }
+    this.hardwareAssessment = HardwareCompatibility.assessCapabilities(this.capabilities, {
+      benchmarkFrameMs: probeResult.avgMs,
+      overrideProfile: this.initialProfileOverride
+    });
+    if (!this.initialProfileOverride && this.hardwareAssessment.selectedProfile !== this.profile.id) {
+      this._applyVisualProfileInternal(this.hardwareAssessment.selectedProfile, false);
+    }
+    this.adaptiveQuality.syncProfile(this.profile.id);
 
     const bootDuration = performance.now() - bootStart;
     this.bootTimings.totalMs = Number(bootDuration.toFixed(1));
@@ -272,7 +336,14 @@ export class EngineCore {
     this._applyRendererResolution();
   }
 
-  applyGraphicsProfile(profileId) {
+  applyGraphicsProfile(profileId, isManual = true) {
+    if (isManual) {
+      this.adaptiveQuality?.setManualProfile(profileId);
+    }
+    this._applyVisualProfileInternal(profileId, isManual);
+  }
+
+  _applyVisualProfileInternal(profileId, _isManual = false) {
     this.profile = getGraphicsProfile(profileId);
     this.resolutionScaler.configureFromProfile(this.profile, this.gpuTier);
     this.materialLibrary.setProfileOptions({
@@ -283,6 +354,14 @@ export class EngineCore {
     this.postProcessing?.applyProfile(this.profile);
     this._applyRendererResolution();
     this.performanceMonitor.resetRollingWindow();
+  }
+
+  setAutoQualityEnabled(enabled) {
+    this.adaptiveQuality?.setAutoEnabled(enabled);
+  }
+
+  setPhysicsDebugEnabled(enabled) {
+    this.physicsDebugRenderer?.setEnabled(enabled);
   }
 
   setGPUTierOverride(tierId) {
@@ -308,8 +387,8 @@ export class EngineCore {
   setCameraMode(mode) {
     this.cameraMode = mode === 'orbit' ? 'orbit' : 'cinematic';
     if (this.controls) {
-      this.controls.enabled = this.cameraMode === 'orbit';
-      if (this.cameraMode === 'orbit') {
+      this.controls.enabled = this.cameraMode === 'orbit' && this.sceneMode !== 'gameplay';
+      if (this.controls.enabled) {
         if (this.sceneMode === 'showcase') {
           this.controls.target.set(0, 1.0, 0);
         } else {
@@ -321,9 +400,15 @@ export class EngineCore {
   }
 
   setSceneMode(mode) {
-    const next = mode === 'showcase' ? 'showcase' : 'sanctum';
+    const next = mode === 'showcase' ? 'showcase' : mode === 'gameplay' ? 'gameplay' : 'sanctum';
+    const prev = this.sceneMode;
     this.sceneMode = next;
     const isShowcase = next === 'showcase';
+    const isGameplay = next === 'gameplay';
+
+    if (prev === 'gameplay' && !isGameplay) {
+      this.gameplay?.deactivate();
+    }
 
     if (this.world?.root) this.world.root.visible = !isShowcase;
     this.showcase?.setActive(isShowcase);
@@ -335,15 +420,25 @@ export class EngineCore {
       this.scene.fog.density = isShowcase ? 0.0012 : 0.0076;
     }
 
+    if (this.controls) {
+      this.controls.enabled = this.cameraMode === 'orbit' && !isGameplay;
+    }
+
     if (this.heroController) {
       if (isShowcase) {
+        this.heroController.setPhysicsEnabled(false);
         this.heroController.setRootMotionMode('inPlace');
         this.heroController.setPosition(0, 0, 0, 0.25);
         this.heroController.playAnimation('Idle_Breathing', { force: true });
         this.camera.position.set(0.82, 1.34, 2.75);
         this.camera.lookAt(0, 0.90, 0);
+      } else if (isGameplay) {
+        this.gameplay?.activate();
+        this._shadowFocus.copy(this.heroController.position);
       } else {
+        this.heroController.setPhysicsEnabled(false);
         this.heroController.setRootMotionMode('extractDelta');
+        this.heroController.resetHealth(1.0);
         this.heroController.setPosition(-1.4, sampleWalkableHeight(-1.4, 8.2), 8.2, 0.35);
         this.heroController.playAnimation('Idle_Breathing', { force: true });
         this.camera.fov = 52;
@@ -352,7 +447,7 @@ export class EngineCore {
       }
     }
 
-    if (this.controls) {
+    if (this.controls && !isGameplay) {
       if (isShowcase) {
         this.controls.target.set(0, 1.0, 0);
       } else {
@@ -463,10 +558,12 @@ export class EngineCore {
     return null;
   }
 
-  runBenchmark(durationSeconds = 5) {
+  runBenchmark(durationSeconds = 5, opts = {}) {
     return new Promise((resolve) => {
-      this.setCameraMode('cinematic');
-      this._cinematicTime = 0;
+      if (!opts.preserveCamera && this.sceneMode !== 'gameplay') {
+        this.setCameraMode('cinematic');
+        this._cinematicTime = 0;
+      }
       this.performanceMonitor.startBenchmark(durationSeconds, (result) => {
         resolve({
           ...result,
@@ -478,6 +575,7 @@ export class EngineCore {
           vegetation: this.world?.vegetation.getStats() ?? null,
           streaming: this.assetStreaming.getStreamingStats(),
           destruction: this.destructionSystem.getStats(),
+          physicsStepMs: this.physicsWorld.getStats().avgStepTimeMs,
           weather: this.weatherSystem.targetPresetId,
           timeOfDay: this.lightingManager.currentPresetId
         });
@@ -509,6 +607,8 @@ export class EngineCore {
       if (this.cameraMode === 'orbit' && this.controls) {
         this.controls.update();
       }
+    } else if (this.sceneMode === 'gameplay') {
+      // Gameplay camera is driven cleanly by GameplayScene -> ThirdPersonCamera
     } else if (this.cameraMode === 'cinematic' && this.world) {
       this._cinematicTime += dt / 24.0;
       this.world.sampleCinematicCamera(this._cinematicTime, this._camPosTmp, this._camLookTmp);
@@ -541,7 +641,15 @@ export class EngineCore {
       this.environmentRenderer.update(this._elapsedTime);
     }
 
-    if (this.heroController) {
+    if (this.sceneMode === 'gameplay' && this.gameplay) {
+      if (!this.gameplay.paused) {
+        this.physicsWorld.step(dt, (fixedDt) => {
+          this.gameplay.stepFixed(fixedDt);
+        });
+        this.gameplay.update(dt);
+      }
+      this.heroController?.bundle?.lodGroup?.update(this.camera);
+    } else if (this.heroController) {
       if (this.sceneMode === 'sanctum') {
         const now = performance.now();
         const camDirYaw = Math.atan2(this.camera.position.x - this.heroController.position.x, this.camera.position.z - this.heroController.position.z) + Math.PI;
@@ -590,15 +698,18 @@ export class EngineCore {
     }
 
     this.destructionSystem.update(dt);
-    if (this.sceneMode === 'sanctum') {
+    this.physicsDebugRenderer?.update();
+    if (this.sceneMode === 'sanctum' || this.sceneMode === 'gameplay') {
       this.world?.update(this._elapsedTime, this.camera, weatherState);
     }
 
-    this._shadowFocus.copy(
-      this.sceneMode === 'showcase'
-        ? this.heroController?.position ?? new THREE.Vector3(0, 0, 0)
-        : new THREE.Vector3(0, 0, 0)
-    );
+    if (this.sceneMode === 'showcase') {
+      this._shadowFocus.copy(this.heroController?.position ?? new THREE.Vector3(0, 0, 0));
+    } else if (this.sceneMode === 'gameplay' && this.heroController) {
+      this._shadowFocus.copy(this.heroController.position);
+    } else {
+      this._shadowFocus.set(0, 0, 0);
+    }
     this.shadowManager?.setSunPosition(lightingState.sunPos);
     this.shadowManager?.update(this._shadowFocus);
 
@@ -616,6 +727,7 @@ export class EngineCore {
     if (scalerUpdate.changed) {
       this._applyRendererResolution();
     }
+    this.adaptiveQuality?.update(rawDeltaMs, this.resolutionScaler.getActiveScale(), this.resolutionScaler.minScale);
 
     const effDpr = this._computeEffectivePixelRatio();
     const renderStats = this.rendererAdapter.getRenderStats();
@@ -642,6 +754,10 @@ export class EngineCore {
     snapshot.destruction = this.destructionSystem.getStats();
     snapshot.sceneMode = this.sceneMode;
     snapshot.hero = this.heroController?.getDiagnostics(this.camera) ?? null;
+    snapshot.physics = this.physicsWorld.getStats();
+    snapshot.physicsStepMs = snapshot.physics.avgStepTimeMs;
+    snapshot.adaptiveQuality = this.adaptiveQuality.getState();
+    snapshot.gameplay = this.sceneMode === 'gameplay' ? this.gameplay?.getDiagnostics() ?? null : null;
 
     this._hudAccumulator += rawDeltaMs;
     if (this.onTelemetry && this._hudAccumulator >= 120) {
@@ -675,6 +791,11 @@ export class EngineCore {
       sceneMode: this.sceneMode,
       showcase: this.showcase?.getTourState() ?? null,
       hero: this.heroController?.getDiagnostics(this.camera) ?? null,
+      physics: this.physicsWorld.getStats(),
+      physicsDebugEnabled: Boolean(this.physicsDebugRenderer?.enabled),
+      hardwareAssessment: this.hardwareAssessment,
+      adaptiveQuality: this.adaptiveQuality.getState(),
+      gameplay: this.gameplay?.getDiagnostics() ?? null,
       lastBenchmark: this.performanceMonitor.getLastBenchmarkResult()
     };
   }
@@ -690,9 +811,12 @@ export class EngineCore {
   dispose() {
     this.stop();
     this.controls?.dispose();
+    this.gameplay?.dispose();
+    this.physicsDebugRenderer?.dispose();
     this.heroController?.dispose();
     this.assetStreaming.dispose();
-    this.destructionSystem.dispose();
+    this.destructionSystem?.dispose();
+    this.physicsWorld?.dispose();
     this.lightingManager.dispose();
     this.resourceManager.disposeAll();
     this.rendererAdapter?.dispose();
