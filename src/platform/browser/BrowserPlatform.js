@@ -26,7 +26,9 @@ export class BrowserPlatform {
     const mode = rawMode === 'showcase' ? 'showcase' : rawMode === 'gameplay' ? 'gameplay' : 'sanctum';
     const preset = params.get('preset') || null;
     const skipPerfProbe = params.get('skipPerfProbe') === '1';
-    return { renderer, profile, gpuTier, mode, preset, skipPerfProbe };
+    const skipAutoLoad = params.get('skipAutoLoad') === '1';
+    const resetSave = params.get('resetSave') === '1';
+    return { renderer, profile, gpuTier, mode, preset, skipPerfProbe, skipAutoLoad, resetSave };
   }
 
   async start() {
@@ -67,11 +69,48 @@ export class BrowserPlatform {
         this.engine?.setPhysicsDebugEnabled(enabled);
       },
       onResumeGame: () => {
+        this.hud.setInventoryOpen(false);
+        this.hud.setPauseStatus('');
         this.engine?.gameplay?.setPaused(false);
+        this.hud.setPaused(false);
+      },
+      onOpenInventory: () => this.toggleInventory(true),
+      onCloseInventory: () => this.toggleInventory(false),
+      onUseInventoryItem: (itemId) => {
+        const res = this.engine?.gameplay?.useInventoryItem(itemId);
+        const snap = this.engine?.gameplay?.inventory.getSnapshot();
+        if (snap) this.hud.inventoryUI?.render(snap);
+        return res;
+      },
+      onSaveGame: () => {
+        const res = this.engine?.gameplay?.saveProgress('manual');
+        this.hud.setPauseStatus(res?.ok ? 'Saved progress cleanly' : `Save failed: ${res?.reason || 'error'}`);
+      },
+      onLoadGame: () => {
+        const res = this.engine?.gameplay?.loadProgress();
+        if (res?.ok) {
+          this.hud.setInventoryOpen(false);
+          this.hud.setPauseStatus('');
+          this.engine?.gameplay?.setPaused(false);
+          this.hud.setPaused(false);
+        } else {
+          this.hud.setPauseStatus(res?.corrupted ? 'Corrupt save ignored' : 'No saved progress found');
+        }
+      },
+      onRespawnCheckpoint: () => {
+        this.engine?.gameplay?.respawnAtCheckpoint();
+        this.hud.setInventoryOpen(false);
         this.hud.setPaused(false);
       },
       onRestartEncounter: () => {
         this.engine?.gameplay?.restartEncounter();
+        this.hud.setInventoryOpen(false);
+        this.hud.setPaused(false);
+      },
+      onResetProgression: () => {
+        this.engine?.gameplay?.resetAllProgression();
+        this.hud.setInventoryOpen(false);
+        this.hud.setPauseStatus('');
         this.hud.setPaused(false);
       },
       onShowcasePresetChange: (presetId) => {
@@ -121,11 +160,23 @@ export class BrowserPlatform {
       gpuTierOverride: query.gpuTier,
       initialMode: query.mode,
       skipPerfProbe: query.skipPerfProbe,
+      skipAutoLoad: query.skipAutoLoad || query.resetSave,
       onTelemetry: (snapshot) => {
         this.hud.updateTelemetry(snapshot, this.engine.capabilities);
       },
       onPauseStateChange: (paused) => {
+        if (!paused && this.hud.inventoryUI?.open) {
+          this.hud.setInventoryOpen(false);
+        }
+        this.hud.setPauseStatus('');
         this.hud.setPaused(paused);
+      },
+      onInventoryToggleRequest: () => {
+        this.toggleInventory();
+      },
+      onProgressionChange: () => {
+        const snap = this.engine?.gameplay?.getProgressionDiagnostics();
+        if (snap) this.hud._updateProgressionHUD(snap);
       },
       onContextEvent: (type) => {
         if (type === 'lost') {
@@ -325,11 +376,36 @@ export class BrowserPlatform {
         }
       },
       getGameplayDiagnostics: () => this.engine.gameplay?.getDiagnostics() ?? null,
+      getProgressionState: () => this.engine.gameplay?.getProgressionDiagnostics() ?? null,
       triggerGameplayAction: (action) => this.engine.gameplay?._handleActionPressed(action),
+      interact: () => this.engine.gameplay?._triggerWorldInteraction() ?? null,
+      openInventory: () => this.toggleInventory(true),
+      closeInventory: () => this.toggleInventory(false),
+      useInventoryItem: (itemId) => this.engine.gameplay?.useInventoryItem(itemId) ?? null,
+      saveGame: () => this.engine.gameplay?.saveProgress('manual') ?? null,
+      loadGame: () => this.engine.gameplay?.loadProgress() ?? null,
+      clearSave: () => this.engine.gameplay?.resetAllProgression() ?? null,
+      respawnAtCheckpoint: () => this.engine.gameplay?.respawnAtCheckpoint() ?? null,
       addCameraLook: (dx, dy) => this.engine.gameplay?.input?.addLookDelta(dx, dy)
     };
 
+    if (query.resetSave) {
+      this.engine.gameplay?.resetAllProgression();
+    }
+
     this.engine.start();
+  }
+
+  toggleInventory(forceOpen = null) {
+    if (!this.engine?.gameplay?.active) return false;
+    const next = forceOpen === null ? !this.hud.inventoryUI?.open : Boolean(forceOpen);
+    const invSnap = this.engine.gameplay.inventory.getSnapshot();
+    this.hud.setInventoryOpen(next, invSnap);
+    this.engine.gameplay.setPaused(next);
+    if (!next) {
+      this.hud.setPaused(false);
+    }
+    return next;
   }
 
   async toggleFullscreen() {
@@ -378,6 +454,7 @@ export class BrowserPlatform {
     if (this._resizeHandler) window.removeEventListener('resize', this._resizeHandler);
     if (this._keyDownHandler) window.removeEventListener('keydown', this._keyDownHandler);
     if (this._keyUpHandler) window.removeEventListener('keyup', this._keyUpHandler);
+    this.hud?.dispose?.();
     this.engine?.dispose();
   }
 }

@@ -4,9 +4,10 @@ import { TIME_OF_DAY_PRESETS } from '../../engine/renderer/LightingManager.js';
 import { WEATHER_PRESETS } from '../../engine/world/WeatherSystem.js';
 import { HERO_ANIMATION_STATES } from '../../engine/character/AnimationStateMachine.js';
 import { SHOWCASE_CAMERA_PRESETS } from '../../world/CharacterShowcaseScene.js';
+import { InventoryUI } from '../../engine/inventory/InventoryUI.js';
 
 /**
- * Glassmorphic telemetry, controls, and Action RPG gameplay overlay HUD for Milestone 4.
+ * Glassmorphic telemetry, controls, and Action RPG gameplay + progression overlay HUD for Milestone 5.
  */
 export class BenchmarkHUD {
   /**
@@ -40,6 +41,11 @@ export class BenchmarkHUD {
     this.visible = true;
     this.root = null;
     this.fields = {};
+    this.inventoryUI = null;
+    this._lastQuestSig = '';
+    this._lastPromptSig = '';
+    this._lastToastSig = '';
+    this._lastInvSig = '';
     this._build();
   }
 
@@ -50,7 +56,7 @@ export class BenchmarkHUD {
       <div class="hud-panel hud-top-left">
         <div class="hud-header">
           <div>
-            <div class="hud-badge">MILESTONE 4 · PLAYABLE PHYSICS &amp; COMBAT</div>
+            <div class="hud-badge">MILESTONE 5 · WORLD INTERACTION &amp; PROGRESSION</div>
             <h1 class="hud-title">MAGIC GAME ENGINE</h1>
           </div>
           <button id="btn-hud-hide" class="hud-btn hud-btn-ghost" title="Toggle HUD (H)">Hide</button>
@@ -219,6 +225,29 @@ export class BenchmarkHUD {
 
         <div id="gp-notice" class="gp-notice-pill" style="display:none"></div>
 
+        <div id="gp-toast-banner" class="gp-toast-banner" style="display:none">
+          <div class="gp-toast-title" data-gp="toast-title"></div>
+          <div class="gp-toast-sub" data-gp="toast-sub"></div>
+        </div>
+
+        <div id="gp-quest-panel" class="gp-quest-panel">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div class="hud-badge">ACTIVE QUEST</div>
+            <span data-gp="quest-progress" style="font-size:10px;color:var(--hud-muted)">0 / 6</span>
+          </div>
+          <div class="gp-quest-title" data-gp="quest-title">Awakening the Sealed Waystone</div>
+          <div class="gp-quest-list" data-gp="quest-objectives"></div>
+          <div class="gp-explore-bar">
+            <span data-gp="explore-summary">Discovered: 0/5</span>
+            <span data-gp="checkpoint-summary">Checkpoint: Spawn</span>
+          </div>
+        </div>
+
+        <div id="gp-interact-prompt" class="gp-interact-prompt" style="display:none">
+          <span class="gp-key-badge" data-gp="prompt-key">E</span>
+          <span data-gp="prompt-text">Interact</span>
+        </div>
+
         <div class="gp-player-panel">
           <div class="gp-bar-header">
             <span>KAELEN · ASTRAL WARDEN</span>
@@ -234,20 +263,28 @@ export class BenchmarkHUD {
         </div>
 
         <div class="gp-controls-card">
-          <div style="font-weight:700;color:var(--hud-accent);margin-bottom:3px">GAMEPLAY CONTROLS</div>
-          <div><b>WASD</b> Move · <b>Shift</b> Sprint · <b>Space</b> Jump (tap/hold) · <b>Ctrl / R</b> Dodge</div>
-          <div><b>LMB / J</b> 3-Hit Light Combo · <b>RMB / K</b> Heavy Strike · <b>Q</b> Arcane Spell</div>
-          <div><b>Tab</b> Target Lock · <b>E</b> Heal / Reset Shrine · <b>Mouse / Drag</b> Camera · <b>Esc</b> Pause</div>
+          <div style="font-weight:700;color:var(--hud-accent);margin-bottom:3px">GAMEPLAY &amp; PROGRESSION CONTROLS</div>
+          <div><b>WASD</b> Move · <b>Shift</b> Sprint · <b>Space</b> Jump · <b>Ctrl / R</b> Dodge</div>
+          <div><b>LMB / J</b> Light Combo · <b>RMB / K</b> Heavy · <b>Q</b> Spell · <b>Tab</b> Lock</div>
+          <div><b>E</b> Interact · <b>I / B</b> Inventory · <b>F5</b> Save · <b>F9</b> Load · <b>Esc</b> Pause</div>
         </div>
 
         <div id="gp-pause-modal" class="gp-pause-modal" style="display:none">
           <div class="gp-pause-card">
             <div class="hud-badge">GAME PAUSED</div>
-            <h2 style="margin:6px 0 14px;font-size:18px">Arcane Meadow Sanctum</h2>
-            <div style="display:flex;flex-direction:column;gap:8px">
+            <h2 style="margin:6px 0 8px;font-size:18px">Arcane Meadow Sanctum</h2>
+            <div id="gp-pause-status" style="font-size:11px;color:var(--hud-accent);margin-bottom:10px;min-height:16px"></div>
+            <div style="display:flex;flex-direction:column;gap:7px">
               <button id="btn-gp-resume" class="hud-btn hud-btn-accent" style="padding:8px">Resume Game (Esc)</button>
-              <button id="btn-gp-restart" class="hud-btn" style="padding:8px">Restart Training Encounter</button>
-              <button id="btn-gp-exit" class="hud-btn" style="padding:8px">Return to Benchmark View</button>
+              <button id="btn-gp-inventory" class="hud-btn" style="padding:8px">Open Inventory (I)</button>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                <button id="btn-gp-save" class="hud-btn" style="padding:7px">Save (F5)</button>
+                <button id="btn-gp-load" class="hud-btn" style="padding:7px">Load (F9)</button>
+              </div>
+              <button id="btn-gp-respawn" class="hud-btn" style="padding:7px">Respawn at Checkpoint</button>
+              <button id="btn-gp-restart" class="hud-btn" style="padding:7px">Restart Training Encounter</button>
+              <button id="btn-gp-newquest" class="hud-btn" style="padding:7px">Reset All Progression</button>
+              <button id="btn-gp-exit" class="hud-btn" style="padding:7px">Return to Benchmark View</button>
             </div>
           </div>
         </div>
@@ -258,6 +295,14 @@ export class BenchmarkHUD {
 
     this.mountNode.appendChild(root);
     this.root = root;
+
+    const gpMount = root.querySelector('#gameplay-hud');
+    if (gpMount) {
+      this.inventoryUI = new InventoryUI(gpMount, {
+        onUseItem: (itemId) => this.callbacks.onUseInventoryItem?.(itemId),
+        onClose: () => this.callbacks.onCloseInventory?.()
+      });
+    }
 
     root.querySelectorAll('[data-field]').forEach((el) => {
       this.fields[el.getAttribute('data-field')] = el;
@@ -327,8 +372,28 @@ export class BenchmarkHUD {
       this.callbacks.onResumeGame?.();
     });
 
+    root.querySelector('#btn-gp-inventory')?.addEventListener('click', () => {
+      this.callbacks.onOpenInventory?.();
+    });
+
+    root.querySelector('#btn-gp-save')?.addEventListener('click', () => {
+      this.callbacks.onSaveGame?.();
+    });
+
+    root.querySelector('#btn-gp-load')?.addEventListener('click', () => {
+      this.callbacks.onLoadGame?.();
+    });
+
+    root.querySelector('#btn-gp-respawn')?.addEventListener('click', () => {
+      this.callbacks.onRespawnCheckpoint?.();
+    });
+
     root.querySelector('#btn-gp-restart').addEventListener('click', () => {
       this.callbacks.onRestartEncounter?.();
+    });
+
+    root.querySelector('#btn-gp-newquest')?.addEventListener('click', () => {
+      this.callbacks.onResetProgression?.();
     });
 
     root.querySelector('#btn-gp-exit').addEventListener('click', () => {
@@ -405,7 +470,24 @@ export class BenchmarkHUD {
 
   setPaused(paused) {
     const modal = this.root.querySelector('#gp-pause-modal');
-    if (modal) modal.style.display = paused ? 'flex' : 'none';
+    if (modal) modal.style.display = paused && !this.inventoryUI?.open ? 'flex' : 'none';
+  }
+
+  setPauseStatus(text = '') {
+    const el = this.root.querySelector('#gp-pause-status');
+    if (el) el.textContent = text;
+  }
+
+  setInventoryOpen(open, snapshot = null) {
+    this.inventoryUI?.setOpen(open);
+    if (open && snapshot) {
+      this._lastInvSig = '';
+      this.inventoryUI?.render(snapshot);
+    }
+    if (open) {
+      const modal = this.root.querySelector('#gp-pause-modal');
+      if (modal) modal.style.display = 'none';
+    }
   }
 
   setVisible(visible) {
@@ -413,6 +495,7 @@ export class BenchmarkHUD {
     this.root.querySelectorAll('.hud-panel').forEach((p) => {
       p.style.display = visible ? '' : 'none';
     });
+    this.root.querySelector('#gp-quest-panel')?.classList.toggle('compact-top', !visible);
     this.root.querySelector('#btn-hud-restore').style.display = visible ? 'none' : 'block';
   }
 
@@ -536,6 +619,10 @@ export class BenchmarkHUD {
           noticeEl.style.display = 'none';
         }
       }
+
+      if (gp.progression) {
+        this._updateProgressionHUD(gp.progression);
+      }
       this.setPaused(gp.paused);
     }
 
@@ -547,6 +634,99 @@ export class BenchmarkHUD {
       benchBtn.textContent = 'Run 5s Benchmark';
       benchBtn.disabled = false;
     }
+  }
+
+  _updateProgressionHUD(prog) {
+    // 1. Interaction Prompt Pill (memoized)
+    const pr = prog.interaction?.prompt;
+    const promptSig = pr ? `${pr.visible}|${pr.targetId}|${pr.locked}|${pr.actionText}` : 'none';
+    if (promptSig !== this._lastPromptSig) {
+      this._lastPromptSig = promptSig;
+      const promptEl = this.root.querySelector('#gp-interact-prompt');
+      if (promptEl) {
+        if (pr?.visible) {
+          promptEl.style.display = 'flex';
+          promptEl.classList.toggle('locked', Boolean(pr.locked));
+          const keyEl = promptEl.querySelector('[data-gp="prompt-key"]');
+          const txtEl = promptEl.querySelector('[data-gp="prompt-text"]');
+          if (keyEl) keyEl.textContent = pr.locked ? 'LOCKED' : pr.keyHint || 'E';
+          if (txtEl) txtEl.textContent = pr.locked ? pr.actionText : `${pr.actionText} — ${pr.label}`;
+        } else {
+          promptEl.style.display = 'none';
+        }
+      }
+    }
+
+    // 2. Quest & Exploration Card (memoized)
+    const q = prog.quest;
+    const ex = prog.exploration;
+    const cp = prog.checkpoint;
+    const qSig = `${q?.status}|${q?.requiredCompleted}/${q?.requiredTotal}|${q?.optionalCompleted}|${q?.objectives?.map((o) => `${o.id}:${o.completed}:${o.currentCount}`).join(',')}|${ex?.discoveredCount}/${ex?.collectiblesFound}|${cp?.activeId}`;
+    if (qSig !== this._lastQuestSig) {
+      this._lastQuestSig = qSig;
+      const qTitle = this.root.querySelector('[data-gp="quest-title"]');
+      const qProg = this.root.querySelector('[data-gp="quest-progress"]');
+      const qList = this.root.querySelector('[data-gp="quest-objectives"]');
+      const exSum = this.root.querySelector('[data-gp="explore-summary"]');
+      const cpSum = this.root.querySelector('[data-gp="checkpoint-summary"]');
+
+      if (qTitle && q) {
+        qTitle.textContent = q.status === 'completed' ? `${q.title} ✓` : q.title;
+      }
+      if (qProg && q) {
+        qProg.textContent = q.status === 'completed' ? 'COMPLETE' : `${q.requiredCompleted} / ${q.requiredTotal}`;
+      }
+      if (qList && q) {
+        qList.innerHTML = q.objectives
+          .map(
+            (o) =>
+              `<div class="gp-quest-item ${o.completed ? 'done' : ''} ${o.optional ? 'optional' : ''}">` +
+              `<span>${o.completed ? '✔' : o.optional ? '◇' : '○'}</span>` +
+              `<span>${o.title}</span></div>`
+          )
+          .join('');
+      }
+      if (exSum && ex) {
+        exSum.textContent = `Explored: ${ex.discoveredCount}/${ex.totalLocations} · Shards: ${ex.collectiblesFound}/${ex.totalCollectibles}`;
+      }
+      if (cpSum && cp) {
+        cpSum.textContent = `Checkpoint: ${cp.activeId ? 'Attuned' : 'Spawn'}`;
+      }
+    }
+
+    // 3. Toast Notification Banner (memoized)
+    const toast = prog.toast;
+    const toastSig = toast ? `${toast.title}|${toast.subtitle}` : '';
+    if (toastSig !== this._lastToastSig) {
+      this._lastToastSig = toastSig;
+      const toastEl = this.root.querySelector('#gp-toast-banner');
+      if (toastEl) {
+        if (toast) {
+          toastEl.style.display = 'block';
+          const tTitle = toastEl.querySelector('[data-gp="toast-title"]');
+          const tSub = toastEl.querySelector('[data-gp="toast-sub"]');
+          if (tTitle) tTitle.textContent = toast.title;
+          if (tSub) tSub.textContent = toast.subtitle || '';
+        } else {
+          toastEl.style.display = 'none';
+        }
+      }
+    }
+
+    // 4. Inventory UI sync while open
+    if (this.inventoryUI?.open && prog.inventory) {
+      const invSig = JSON.stringify(prog.inventory.slots);
+      if (invSig !== this._lastInvSig) {
+        this._lastInvSig = invSig;
+        this.inventoryUI.render(prog.inventory);
+      }
+    }
+  }
+
+  dispose() {
+    this.inventoryUI?.dispose();
+    this.root?.remove();
+    this.root = null;
   }
 
   showBenchmarkResult(result) {
