@@ -10,18 +10,24 @@ import {
   getGraphicsProfile
 } from '../../src/engine/config/GraphicsProfiles.js';
 
-describe('GPUBudgets and GraphicsProfiles', () => {
-  it('defines all four graphics profiles in progressive order', () => {
-    expect(PROFILE_ORDER).toEqual(['LOW', 'MEDIUM', 'HIGH', 'ULTRA']);
+describe('GPUBudgets, GraphicsProfiles, and HardwareCompatibility', () => {
+  it('defines all five graphics profiles in progressive order including VERY_LOW', () => {
+    expect(PROFILE_ORDER).toEqual(['VERY_LOW', 'LOW', 'MEDIUM', 'HIGH', 'ULTRA']);
     for (const id of PROFILE_ORDER) {
       const p = getGraphicsProfile(id);
       expect(p.id).toBe(id);
       expect(p.targetFps).toBe(60);
       expect(p.minScale).toBeLessThanOrEqual(p.maxScale);
     }
+    expect(GRAPHICS_PROFILES.VERY_LOW.shadows.maxShadowCasters).toBeLessThanOrEqual(4);
+    expect(GRAPHICS_PROFILES.VERY_LOW.shadows.mapSize).toBeLessThan(GRAPHICS_PROFILES.LOW.shadows.mapSize);
+    expect(GRAPHICS_PROFILES.VERY_LOW.postProcessing.bloomEnabled).toBe(false);
+    expect(GRAPHICS_PROFILES.VERY_LOW.postProcessing.gtaoEnabled).toBe(false);
+    expect(GRAPHICS_PROFILES.VERY_LOW.environment.grassCount).toBeLessThan(GRAPHICS_PROFILES.LOW.environment.grassCount);
     expect(GRAPHICS_PROFILES.LOW.shadows.mapSize).toBeLessThan(GRAPHICS_PROFILES.ULTRA.shadows.mapSize);
     expect(GRAPHICS_PROFILES.LOW.environment.grassCount).toBeLessThan(GRAPHICS_PROFILES.HIGH.environment.grassCount);
     expect(GRAPHICS_PROFILES.LOW.environment.waterQuality).toBeLessThan(GRAPHICS_PROFILES.HIGH.environment.waterQuality);
+    expect(GRAPHICS_PROFILES.VERY_LOW.textureResolutionScale).toBeLessThan(GRAPHICS_PROFILES.LOW.textureResolutionScale);
     expect(GRAPHICS_PROFILES.LOW.textureResolutionScale).toBeLessThanOrEqual(GRAPHICS_PROFILES.MEDIUM.textureResolutionScale);
     expect(GRAPHICS_PROFILES.MEDIUM.textureResolutionScale).toBeLessThanOrEqual(GRAPHICS_PROFILES.HIGH.textureResolutionScale);
   });

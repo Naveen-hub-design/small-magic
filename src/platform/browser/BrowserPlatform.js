@@ -22,9 +22,11 @@ export class BrowserPlatform {
     const renderer = params.get('renderer') === 'webgpu' ? 'webgpu' : 'webgl2';
     const profile = params.get('profile') || null;
     const gpuTier = params.get('gpuTier') || null;
-    const mode = params.get('mode') === 'showcase' ? 'showcase' : 'sanctum';
+    const rawMode = params.get('mode');
+    const mode = rawMode === 'showcase' ? 'showcase' : rawMode === 'gameplay' ? 'gameplay' : 'sanctum';
     const preset = params.get('preset') || null;
-    return { renderer, profile, gpuTier, mode, preset };
+    const skipPerfProbe = params.get('skipPerfProbe') === '1';
+    return { renderer, profile, gpuTier, mode, preset, skipPerfProbe };
   }
 
   async start() {
@@ -36,7 +38,7 @@ export class BrowserPlatform {
 
     this.hud = new BenchmarkHUD(this.mountElement, {
       onProfileChange: (profileId) => {
-        this.engine?.applyGraphicsProfile(profileId);
+        this.engine?.applyGraphicsProfile(profileId, true);
         this.hud.syncState({
           profileId,
           tierId: this.engine?.gpuTier?.id,
@@ -56,6 +58,21 @@ export class BrowserPlatform {
       },
       onSceneModeChange: (mode) => {
         this.engine?.setSceneMode(mode);
+        this.hud.setSceneModeActive(mode);
+      },
+      onAutoQualityToggle: (enabled) => {
+        this.engine?.setAutoQualityEnabled(enabled);
+      },
+      onPhysicsDebugToggle: (enabled) => {
+        this.engine?.setPhysicsDebugEnabled(enabled);
+      },
+      onResumeGame: () => {
+        this.engine?.gameplay?.setPaused(false);
+        this.hud.setPaused(false);
+      },
+      onRestartEncounter: () => {
+        this.engine?.gameplay?.restartEncounter();
+        this.hud.setPaused(false);
       },
       onShowcasePresetChange: (presetId) => {
         this.engine?.setShowcasePreset(presetId);
@@ -103,8 +120,12 @@ export class BrowserPlatform {
       initialProfile: query.profile,
       gpuTierOverride: query.gpuTier,
       initialMode: query.mode,
+      skipPerfProbe: query.skipPerfProbe,
       onTelemetry: (snapshot) => {
         this.hud.updateTelemetry(snapshot, this.engine.capabilities);
+      },
+      onPauseStateChange: (paused) => {
+        this.hud.setPaused(paused);
       },
       onContextEvent: (type) => {
         if (type === 'lost') {
@@ -158,11 +179,24 @@ export class BrowserPlatform {
     };
 
     this._keyDownHandler = (e) => {
-      pressedKeys.add(e.code);
-      syncMoveKeys();
       if (e.key === 'h' || e.key === 'H') {
         this.hud.setVisible(!this.hud.visible);
-      } else if (e.key === 'f' || e.key === 'F') {
+        return;
+      }
+      if (e.key === 'p' || e.key === 'P') {
+        const nextDbg = !this.engine?.physicsDebugRenderer?.enabled;
+        this.engine?.setPhysicsDebugEnabled(nextDbg);
+        this.hud.root.querySelector('#btn-physics-debug')?.classList.toggle('active', nextDbg);
+        return;
+      }
+      if (this.engine?.sceneMode === 'gameplay') {
+        // Playable movement, combat, dodge, target lock, and Esc pause are owned cleanly by InputManager
+        return;
+      }
+
+      pressedKeys.add(e.code);
+      syncMoveKeys();
+      if (e.key === 'f' || e.key === 'F') {
         this.toggleFullscreen();
       } else if (e.key === 'c' || e.key === 'C') {
         const nextMode = this.engine.cameraMode === 'cinematic' ? 'orbit' : 'cinematic';
@@ -185,6 +219,7 @@ export class BrowserPlatform {
       }
     };
     this._keyUpHandler = (e) => {
+      if (this.engine?.sceneMode === 'gameplay') return;
       pressedKeys.delete(e.code);
       syncMoveKeys();
     };
@@ -192,13 +227,19 @@ export class BrowserPlatform {
     window.addEventListener('keyup', this._keyUpHandler);
 
     this.canvas.addEventListener('click', (e) => {
+      if (this.engine?.sceneMode === 'gameplay') {
+        if (!this.engine.gameplay?.paused) {
+          this.engine.gameplay?.input?.requestPointerLock();
+        }
+        return;
+      }
       this.engine?.handlePointerClick(e.clientX, e.clientY);
     });
 
     // Expose deterministic QA bridge for Playwright & developer telemetry
     window.__MAGIC_ENGINE__ = {
       getDiagnostics: () => this.engine.getEngineDiagnostics(),
-      runBenchmark: (sec = 3) => this.engine.runBenchmark(sec),
+      runBenchmark: (sec = 3, opts = {}) => this.engine.runBenchmark(sec, opts),
       setProfile: (id) => {
         this.engine.applyGraphicsProfile(id);
         this.hud.syncState({
@@ -262,7 +303,30 @@ export class BrowserPlatform {
         this.engine.controls.target.set(p.x, p.y + 0.95, p.z);
         this.engine.camera.position.set(p.x + dist * 0.55, p.y + height, p.z + dist * 0.85);
         this.engine.controls.update();
-      }
+      },
+      setPaused: (paused) => {
+        this.engine.gameplay?.setPaused(paused);
+        this.hud.setPaused(paused);
+      },
+      restartEncounter: () => {
+        this.engine.gameplay?.restartEncounter();
+        this.hud.setPaused(false);
+      },
+      setPhysicsDebug: (enabled) => {
+        this.engine.setPhysicsDebugEnabled(enabled);
+        this.hud.root.querySelector('#btn-physics-debug')?.classList.toggle('active', Boolean(enabled));
+      },
+      setAutoQuality: (enabled) => {
+        this.engine.setAutoQualityEnabled(enabled);
+        const b = this.hud.root.querySelector('#btn-auto-quality');
+        if (b) {
+          b.classList.toggle('active', Boolean(enabled));
+          b.textContent = `Auto Quality: ${enabled ? 'ON' : 'OFF'}`;
+        }
+      },
+      getGameplayDiagnostics: () => this.engine.gameplay?.getDiagnostics() ?? null,
+      triggerGameplayAction: (action) => this.engine.gameplay?._handleActionPressed(action),
+      addCameraLook: (dx, dy) => this.engine.gameplay?.input?.addLookDelta(dx, dy)
     };
 
     this.engine.start();
