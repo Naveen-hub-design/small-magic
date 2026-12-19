@@ -88,6 +88,7 @@ export class DamageSystem {
       staggerDamage: attackDef.staggerDamage ?? 25,
       attackerId,
       attackId: attackDef.id,
+      element: attackDef.element ?? 'physical',
       knockback,
       hitPoint: targetHit.point
     });

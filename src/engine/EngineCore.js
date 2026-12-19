@@ -28,6 +28,8 @@ import { BenchmarkSanctumScene, POND_CENTER, sampleTerrainHeight, sampleWalkable
 import { buildSanctumPhysicsColliders } from '../world/SanctumPhysicsColliders.js';
 import { CharacterShowcaseScene } from '../world/CharacterShowcaseScene.js';
 import { GameplayScene } from '../world/GameplayScene.js';
+import { VFXManager } from './vfx/VFXManager.js';
+import { MagicAudioManager } from './audio/MagicAudioManager.js';
 
 /**
  * Core Engine orchestrator.
@@ -56,6 +58,7 @@ export class EngineCore {
     this.onPauseStateChange = options.onPauseStateChange ?? null;
     this.onInventoryToggleRequest = options.onInventoryToggleRequest ?? null;
     this.onProgressionChange = options.onProgressionChange ?? null;
+    this.onMagicChange = options.onMagicChange ?? null;
     this.skipAutoLoad = Boolean(options.skipAutoLoad);
 
     this.capabilities = null;
@@ -93,6 +96,8 @@ export class EngineCore {
     });
     this.physicsFactory = new PhysicsBodyFactory(this.physicsWorld);
     this.physicsDebugRenderer = null;
+    this.vfxManager = null;
+    this.audioManager = new MagicAudioManager();
     this.gameplay = null;
     this.skipPerfProbe = Boolean(options.skipPerfProbe);
     this.hardwareAssessment = null;
@@ -211,6 +216,11 @@ export class EngineCore {
     this.environmentRenderer.build();
     this.weatherSystem.build();
     this.destructionSystem.initialize();
+    this.vfxManager = new VFXManager({
+      scene: this.scene,
+      backend: this.rendererAdapter.backend,
+      profile: this.profile
+    });
 
     if (this.rendererAdapter.backend === 'webgl2') {
       this.lightingManager.bakeIndirectEnvironment(nativeRenderer);
@@ -271,11 +281,15 @@ export class EngineCore {
       physicsWorld: this.physicsWorld,
       physicsFactory: this.physicsFactory,
       heroController: this.heroController,
+      heroLoader: this.heroLoader,
       destructionSystem: this.destructionSystem,
+      vfxManager: this.vfxManager,
+      audioManager: this.audioManager,
       skipAutoLoad: this.skipAutoLoad,
       onPauseStateChange: (paused) => this.onPauseStateChange?.(paused),
       onInventoryToggleRequest: () => this.onInventoryToggleRequest?.(),
-      onProgressionChange: () => this.onProgressionChange?.()
+      onProgressionChange: () => this.onProgressionChange?.(),
+      onMagicChange: () => this.onMagicChange?.()
     });
 
     if (this.rendererAdapter.backend === 'webgpu') {
@@ -356,6 +370,7 @@ export class EngineCore {
       anisotropy: Math.min(this.profile.anisotropy, this.capabilities?.maxAnisotropy || 8)
     });
     this.heroController?.bundle?.applyProfileQuality(this.profile.id);
+    this.vfxManager?.applyProfile(this.profile);
     this.shadowManager?.applyProfile(this.scene, this.profile);
     this.postProcessing?.applyProfile(this.profile);
     this._applyRendererResolution();
@@ -704,6 +719,7 @@ export class EngineCore {
     }
 
     this.destructionSystem.update(dt);
+    this.vfxManager?.update(dt);
     this.physicsDebugRenderer?.update();
     if (this.sceneMode === 'sanctum' || this.sceneMode === 'gameplay') {
       this.world?.update(this._elapsedTime, this.camera, weatherState);
@@ -764,6 +780,8 @@ export class EngineCore {
     snapshot.physicsStepMs = snapshot.physics.avgStepTimeMs;
     snapshot.adaptiveQuality = this.adaptiveQuality.getState();
     snapshot.gameplay = this.sceneMode === 'gameplay' ? this.gameplay?.getDiagnostics() ?? null : null;
+    snapshot.vfx = this.vfxManager?.getStats() ?? null;
+    snapshot.audio = this.audioManager?.getStats() ?? null;
 
     this._hudAccumulator += rawDeltaMs;
     if (this.onTelemetry && this._hudAccumulator >= 120) {
@@ -802,6 +820,8 @@ export class EngineCore {
       hardwareAssessment: this.hardwareAssessment,
       adaptiveQuality: this.adaptiveQuality.getState(),
       gameplay: this.gameplay?.getDiagnostics() ?? null,
+      vfx: this.vfxManager?.getStats() ?? null,
+      audio: this.audioManager?.getStats() ?? null,
       lastBenchmark: this.performanceMonitor.getLastBenchmarkResult()
     };
   }
@@ -818,6 +838,8 @@ export class EngineCore {
     this.stop();
     this.controls?.dispose();
     this.gameplay?.dispose();
+    this.vfxManager?.dispose();
+    this.audioManager?.dispose();
     this.physicsDebugRenderer?.dispose();
     this.heroController?.dispose();
     this.assetStreaming.dispose();

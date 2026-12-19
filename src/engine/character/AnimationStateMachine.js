@@ -31,6 +31,15 @@ export const HERO_ANIMATION_STATES = Object.freeze({
   Victory: { loop: false, fade: 0.22, priority: 7, next: 'Idle_Breathing', expression: 'Smile', expWeight: 0.85 }
 });
 
+export const HERO_MAGIC_ANIMATION_STATES = Object.freeze({
+  Cast_Fire: { loop: false, fade: 0.08, priority: 7, next: 'Idle_Alert', fallbackClip: 'Spell_Cast', expression: 'Effort', expWeight: 0.86 },
+  Cast_Ice: { loop: false, fade: 0.08, priority: 7, next: 'Idle_Alert', fallbackClip: 'Spell_Cast', expression: 'CastFocus', expWeight: 0.86 },
+  Cast_Lightning: { loop: false, fade: 0.08, priority: 7, next: 'Idle_Alert', fallbackClip: 'Spell_Cast', expression: 'Effort', expWeight: 0.92 },
+  Cast_Arcane: { loop: false, fade: 0.09, priority: 7, next: 'Idle_Alert', fallbackClip: 'Spell_Cast', expression: 'CastFocus', expWeight: 0.84 },
+  Shield_Activate: { loop: false, fade: 0.08, priority: 8, next: 'Idle_Alert', fallbackClip: 'Spell_Prepare', expression: 'CastFocus', expWeight: 0.88 },
+  Shield_React: { loop: false, fade: 0.06, priority: 8, next: 'Idle_Alert', fallbackClip: 'Spell_Prepare', expression: 'Effort', expWeight: 0.72 }
+});
+
 export class AnimationStateMachine {
   /**
    * @param {{
@@ -56,6 +65,12 @@ export class AnimationStateMachine {
 
   getAvailableStates() {
     return Object.keys(this.states);
+  }
+
+  registerStates(extraStates = {}) {
+    for (const [k, v] of Object.entries(extraStates)) {
+      if (k && v) this.states[k] = v;
+    }
   }
 
   /**

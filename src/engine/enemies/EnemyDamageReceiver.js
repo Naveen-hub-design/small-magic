@@ -27,13 +27,18 @@ export class EnemyDamageReceiver {
     });
 
     if (res.applied) {
+      this.enemy.lastDamageElement = payload.element || 'physical';
       this.enemy.flashHit(0.18);
       if (payload.knockback) {
         this.enemy.applyKnockback(payload.knockback.x, payload.knockback.z);
       }
-      this.onHit?.(res);
+      this.onHit?.({ ...res, element: payload.element || 'physical', attackId: payload.attackId });
     }
 
     return res;
+  }
+
+  onElementalHit(info) {
+    this.enemy?.onElementalHit?.(info);
   }
 }

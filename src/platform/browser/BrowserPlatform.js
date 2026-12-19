@@ -146,6 +146,15 @@ export class BrowserPlatform {
         this.hud.showBenchmarkResult(result);
       },
       onFullscreenToggle: () => this.toggleFullscreen(),
+      onSelectSpell: (spellId) => this.engine?.gameplay?.magic?.selectSpell(spellId),
+      onUpgradeSpell: (spellId) => {
+        const res = this.engine?.gameplay?.upgradeSpell(spellId);
+        this.hud.setPauseStatus(res?.upgraded ? `Upgraded to Rank ${res.rank}` : res?.reason || 'Cannot upgrade');
+      },
+      onToggleAudio: () => {
+        this.engine?.audioManager?.unlockFromUserGesture();
+        return this.engine?.audioManager?.toggleMuted() ?? false;
+      },
       onRendererSwitch: (backend) => {
         const url = new URL(window.location.href);
         url.searchParams.set('renderer', backend);
@@ -386,7 +395,13 @@ export class BrowserPlatform {
       loadGame: () => this.engine.gameplay?.loadProgress() ?? null,
       clearSave: () => this.engine.gameplay?.resetAllProgression() ?? null,
       respawnAtCheckpoint: () => this.engine.gameplay?.respawnAtCheckpoint() ?? null,
-      addCameraLook: (dx, dy) => this.engine.gameplay?.input?.addLookDelta(dx, dy)
+      addCameraLook: (dx, dy) => this.engine.gameplay?.input?.addLookDelta(dx, dy),
+      selectSpell: (id) => this.engine.gameplay?.magic?.selectSpell(id) ?? null,
+      selectSpellSlot: (slot) => this.engine.gameplay?.magic?.selectSlot(slot) ?? null,
+      upgradeSpell: (id) => this.engine.gameplay?.upgradeSpell(id) ?? null,
+      getMagicState: () => this.engine.gameplay?.magic?.getHUDState() ?? null,
+      toggleAudio: () => this.engine.audioManager?.toggleMuted() ?? null,
+      ensureMagicClipsLoaded: () => this.engine.gameplay?.ensureMagicClipsLoaded()
     };
 
     if (query.resetSave) {

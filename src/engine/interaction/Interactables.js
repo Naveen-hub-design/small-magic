@@ -665,3 +665,110 @@ export class CollectibleCrystalInteractable extends InteractableBase {
     }
   }
 }
+
+/**
+ * 7. Elemental Spell Shrine / Tome Conduit — Unlocks a new elemental spell family cleanly.
+ */
+export class SpellShrineInteractable extends InteractableBase {
+  constructor(options) {
+    super({
+      ...options,
+      category: 'spell_shrine',
+      actionLabel: options.actionLabel ?? 'Attune Elemental Spell Conduit',
+      cooldownSec: options.cooldownSec ?? 0.9
+    });
+    this.spellId = options.spellId ?? 'fire_pyre';
+    this.colorHex = options.colorHex ?? '#ff6e24';
+    this.onUnlockSpell = options.onUnlockSpell ?? null;
+    this._crystal = null;
+    this._ring = null;
+    this._buildMesh(options.physicsFactory ?? null);
+  }
+
+  _buildMesh(physicsFactory) {
+    const stone = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.58, 0.98, 8),
+      new THREE.MeshStandardMaterial({ color: '#454e5d', roughness: 0.78 })
+    );
+    stone.position.y = 0.49;
+    stone.castShadow = true;
+    stone.receiveShadow = true;
+    this.root.add(stone);
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.48, 0.04, 8, 22),
+      new THREE.MeshStandardMaterial({
+        color: this.colorHex,
+        emissive: this.colorHex,
+        emissiveIntensity: 1.65,
+        roughness: 0.22
+      })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 1.05;
+    this.root.add(ring);
+    this._ring = ring;
+
+    const crystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.26, 0),
+      new THREE.MeshStandardMaterial({
+        color: this.colorHex,
+        emissive: this.colorHex,
+        emissiveIntensity: 2.1,
+        roughness: 0.18,
+        metalness: 0.15
+      })
+    );
+    crystal.position.y = 1.46;
+    crystal.scale.set(0.82, 1.38, 0.82);
+    this.root.add(crystal);
+    this._crystal = crystal;
+
+    if (physicsFactory) {
+      this.physicsWorld = physicsFactory.physicsWorld;
+      const b = physicsFactory.createStaticCylinder({
+        center: [this.position.x, this.position.y + 0.65, this.position.z],
+        halfHeight: 0.65,
+        radius: 0.52,
+        collisionGroups: COLLISION_GROUPS.INTERACTABLE_BODY,
+        meta: { tag: 'interactable', interactableId: this.id, category: this.category }
+      });
+      this.rigidBody = b.body;
+      this.collider = b.collider;
+    }
+  }
+
+  onInteract(context) {
+    const res = this.onUnlockSpell?.(this.spellId, context, this);
+    this.activated = true;
+    this.enabled = false;
+    if (this._ring?.material) {
+      this._ring.material.emissiveIntensity = 2.6;
+    }
+    return {
+      success: true,
+      activated: true,
+      spellId: this.spellId,
+      message: res?.message || `Attuned ${this.label}`
+    };
+  }
+
+  importState(saved) {
+    super.importState(saved);
+    this.enabled = !(this.activated || this.interactedCount > 0);
+    if (this._ring?.material) {
+      this._ring.material.emissiveIntensity = this.activated ? 2.6 : 1.65;
+    }
+  }
+
+  update(dtSeconds) {
+    super.update(dtSeconds);
+    if (this._crystal) {
+      this._crystal.rotation.y += dtSeconds * (this.activated ? 2.4 : 1.2);
+      this._crystal.position.y = 1.46 + Math.sin(performance.now() * 0.0035) * 0.07;
+    }
+    if (this._ring) {
+      this._ring.rotation.z += dtSeconds * 0.8;
+    }
+  }
+}

@@ -24,6 +24,7 @@ test.describe('Magic Game Engine Milestone 5 — World Interaction, Exploration,
       waitUntil: 'networkidle'
     });
     await page.waitForFunction(() => Boolean(window.__MAGIC_ENGINE__), { timeout: 30000 });
+    await page.bringToFront();
     await page.waitForTimeout(700);
 
     // Helper: orient third-person camera toward target and walk/sprint hero continuously (zero teleportation)
@@ -235,6 +236,7 @@ test.describe('Magic Game Engine Milestone 5 — World Interaction, Exploration,
       waitUntil: 'networkidle'
     });
     await page.waitForFunction(() => Boolean(window.__MAGIC_ENGINE__), { timeout: 30000 });
+    await page.bringToFront();
     await page.waitForTimeout(700);
 
     // 1. Check UI zero-overlap geometry at 1280x720 responsive size

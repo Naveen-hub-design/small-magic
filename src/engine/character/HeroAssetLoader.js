@@ -215,4 +215,24 @@ export class HeroAssetLoader {
       dispose
     };
   }
+
+  /**
+   * Loads supplemental M6 Blender-authored elemental spell & shield animation clips
+   * without disturbing M3 showcase's 25 base clips.
+   *
+   * @param {string} [url]
+   * @returns {Promise<THREE.AnimationClip[]>}
+   */
+  async loadMagicAnimations(url = './assets/hero_magic_animations.glb') {
+    const loader = this.assetStreaming?.gltfLoader;
+    if (!loader || typeof loader.loadAsync !== 'function') {
+      return [];
+    }
+    try {
+      const gltf = await loader.loadAsync(url);
+      return Array.isArray(gltf?.animations) ? gltf.animations : [];
+    } catch {
+      return [];
+    }
+  }
 }

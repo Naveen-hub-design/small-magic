@@ -94,7 +94,38 @@ export function migrateSaveData(raw) {
       worldFlags: {
         interactables: raw.worldFlags?.interactables ?? raw.interactables ?? {},
         enemyDefeated: Boolean(raw.worldFlags?.enemyDefeated ?? raw.enemyDefeated)
-      }
+      },
+      magic: base.magic
+    };
+  } else if (version === 2) {
+    // Preserve full M5 v2 state while adding default M6 magic progression cleanly
+    migratedFrom = 2;
+    const base = createEmptySaveState();
+    candidate = {
+      ...raw,
+      version: CURRENT_SAVE_VERSION,
+      magic:
+        raw.magic && typeof raw.magic === 'object'
+          ? {
+              unlockedSpells: Array.isArray(raw.magic.unlockedSpells)
+                ? raw.magic.unlockedSpells
+                : ['arcane_nova'],
+              selectedSpellId:
+                typeof raw.magic.selectedSpellId === 'string'
+                  ? raw.magic.selectedSpellId
+                  : 'arcane_nova',
+              upgrades:
+                raw.magic.upgrades && typeof raw.magic.upgrades === 'object'
+                  ? raw.magic.upgrades
+                  : {},
+              mana:
+                raw.magic.mana && typeof raw.magic.mana === 'object'
+                  ? raw.magic.mana
+                  : base.magic.mana,
+              shieldUnlocked:
+                typeof raw.magic.shieldUnlocked === 'boolean' ? raw.magic.shieldUnlocked : true
+            }
+          : base.magic
     };
   }
 

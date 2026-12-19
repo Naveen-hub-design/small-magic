@@ -3,7 +3,7 @@
  * never corrupt runtime state or overwrite valid persistence slots.
  */
 
-export const CURRENT_SAVE_VERSION = 2;
+export const CURRENT_SAVE_VERSION = 3;
 export const SAVE_STORAGE_KEY = 'magic_game_engine_save_v1';
 export const SAVE_BACKUP_KEY = 'magic_game_engine_save_backup';
 
@@ -50,6 +50,13 @@ export function createEmptySaveState(overrides = {}) {
     worldFlags: {
       interactables: {},
       enemyDefeated: false
+    },
+    magic: {
+      unlockedSpells: overrides.unlockedSpells ?? ['arcane_nova'],
+      selectedSpellId: overrides.selectedSpellId ?? 'arcane_nova',
+      upgrades: overrides.upgrades ?? {},
+      mana: overrides.mana ?? { current: 100, maxMana: 100 },
+      shieldUnlocked: overrides.shieldUnlocked ?? true
     }
   };
 }
@@ -116,6 +123,20 @@ export function validateSaveData(raw) {
 
     if (!raw.worldFlags || typeof raw.worldFlags !== 'object') {
       reasons.push('Invalid worldFlags block');
+    }
+
+    if (!raw.magic || typeof raw.magic !== 'object') {
+      reasons.push('Invalid magic progression block');
+    } else {
+      if (!Array.isArray(raw.magic.unlockedSpells)) {
+        reasons.push('Invalid magic.unlockedSpells');
+      }
+      if (typeof raw.magic.selectedSpellId !== 'string') {
+        reasons.push('Invalid magic.selectedSpellId');
+      }
+      if (!raw.magic.upgrades || typeof raw.magic.upgrades !== 'object' || Array.isArray(raw.magic.upgrades)) {
+        reasons.push('Invalid magic.upgrades');
+      }
     }
   }
 

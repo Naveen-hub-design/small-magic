@@ -15,8 +15,11 @@ import {
   CollectibleCrystalInteractable,
   LockedDoorInteractable,
   RuneSwitchInteractable,
+  SpellShrineInteractable,
   WoodenChestInteractable
 } from '../engine/interaction/Interactables.js';
+import { MagicManager } from '../engine/magic/MagicManager.js';
+import { HERO_MAGIC_ANIMATION_STATES } from '../engine/character/AnimationStateMachine.js';
 import { ExplorationManager } from '../engine/exploration/ExplorationManager.js';
 import { InventoryManager } from '../engine/inventory/InventoryManager.js';
 import { QuestManager } from '../engine/quests/QuestManager.js';
@@ -62,7 +65,12 @@ export class GameplayScene {
     this.onPauseStateChange = deps.onPauseStateChange ?? null;
     this.onInventoryToggleRequest = deps.onInventoryToggleRequest ?? null;
     this.onProgressionChange = deps.onProgressionChange ?? null;
+    this.onMagicChange = deps.onMagicChange ?? null;
     this.onCombatLog = deps.onCombatLog ?? null;
+    this.vfxManager = deps.vfxManager ?? null;
+    this.audioManager = deps.audioManager ?? null;
+    this.heroLoader = deps.heroLoader ?? null;
+    this._magicClipsLoaded = false;
 
     this.active = false;
     this.paused = false;
@@ -108,7 +116,25 @@ export class GameplayScene {
 
     this.hero.onCombatInterrupt = (reason) => {
       this.combatController.interrupt(reason);
+      this.magic?.interruptCasting(reason);
     };
+
+    this.magic = new MagicManager({
+      damageSystem: this.damageSystem,
+      physicsWorld: this.physicsWorld,
+      targetingSystem: this.targeting,
+      caster: this.hero,
+      vfxManager: this.vfxManager,
+      audioManager: this.audioManager,
+      getCamera: () => this.camera,
+      onUnlockNotice: (def) => {
+        this._showToast(`Spell Unlocked: ${def.name}`, `${def.shortName} · Slot ${def.slotIndex} Ready`, 2.8);
+      },
+      onEntityStatusTick: (entityId, effect) => this._onEntityStatusTick(entityId, effect)
+    });
+    this.hero.shieldDamageFilter = (rawDamage) => this.magic.processIncomingPlayerDamage(rawDamage);
+    this.hero.animation?.registerStates?.(HERO_MAGIC_ANIMATION_STATES);
+    this.vfxManager?.setCamera(this.thirdPersonCamera);
 
     // Register player damage receiver
     this.damageSystem.registerReceiver(this.hero.entityId, this.hero);
@@ -133,6 +159,7 @@ export class GameplayScene {
       hitDetection: this.hitDetection,
       damageSystem: this.damageSystem,
       combatEvents: this.combatEvents,
+      statusEffects: this.magic.statusEffects,
       detectionRange: 13.5,
       attackRange: 2.15,
       moveSpeed: 2.35
@@ -193,9 +220,26 @@ export class GameplayScene {
     this.input = new InputManager({
       targetElement: this.canvas,
       onActionPressed: (action) => this._handleActionPressed(action),
+      onActionReleased: (action) => this._handleActionReleased(action),
       onPauseToggle: () => this.togglePause()
     });
     this.input.setEnabled(false);
+
+    this._unsubMagic = this.magic.events.on('*', (evt) => {
+      if (evt.type === 'spell_unlocked') {
+        this.questManager.notifyCustomEvent('magic_unlock', evt.spellId, 1);
+      } else if (evt.type === 'shield_activated') {
+        this.questManager.notifyCustomEvent('magic_ability', 'arcane_shield', 1);
+      } else if (evt.type === 'spell_hit') {
+        if (evt.charged) {
+          this.questManager.notifyCustomEvent('magic_charged_hit', evt.targetId, 1);
+        }
+        if (evt.died) {
+          this.questManager.notifyCustomEvent('magic_defeat', evt.targetId, 1);
+        }
+      }
+      this.onMagicChange?.();
+    });
 
     // Listen to space key up cleanly for variable jump height control
     this._onKeyUp = (e) => {
@@ -213,6 +257,10 @@ export class GameplayScene {
     this._unsubCombat = this.combatEvents.on('*', (evt) => {
       if (evt.type === 'enemy_died') {
         this._onEnemyDefeated(evt.enemyId);
+        this.vfxManager?.handleMagicEvent?.('elemental_death', {
+          element: evt.element || 'arcane',
+          position: evt.position || this.enemy.position
+        });
       }
       this.onCombatLog?.(evt);
     });
@@ -442,6 +490,72 @@ export class GameplayScene {
       category: 'secret'
     });
 
+    // Milestone 6 Elemental Spell Shrines & Training Discovery Zone
+    const fireShrine = new SpellShrineInteractable({
+      id: 'shrine_magic_training',
+      label: 'Pyromancy Training Shrine',
+      actionLabel: 'Attune Fire (Pyreball Surge)',
+      position: [4.8, placeY(4.8, 7.6), 7.6],
+      interactionRadius: 3.4,
+      spellId: 'fire_pyre',
+      colorHex: '#ff6e24',
+      physicsFactory: pf,
+      onUnlockSpell: (spellId) => {
+        const res = this.magic.unlockSpell(spellId, { autoSelect: true });
+        return { message: `Attuned ${res.spellDef.name} [Key 1]` };
+      }
+    });
+    this.worldInteractablesGroup.add(fireShrine.root);
+    this.interaction.register(fireShrine);
+    this._interactables.fireShrine = fireShrine;
+
+    const iceTome = new SpellShrineInteractable({
+      id: 'tome_ice_sanctum',
+      label: 'Glacial Tome Pedestal',
+      actionLabel: 'Attune Ice (Glacial Lance)',
+      position: [8.8, placeY(8.8, 7.6), 7.6],
+      interactionRadius: 3.6,
+      spellId: 'ice_lance',
+      colorHex: '#6ce8ff',
+      physicsFactory: pf,
+      onUnlockSpell: (spellId) => {
+        const res = this.magic.unlockSpell(spellId, { autoSelect: true });
+        return { message: `Attuned ${res.spellDef.name} [Key 2]` };
+      }
+    });
+    this.worldInteractablesGroup.add(iceTome.root);
+    this.interaction.register(iceTome);
+    this._interactables.iceTome = iceTome;
+
+    const lightningConduit = new SpellShrineInteractable({
+      id: 'conduit_lightning_sanctum',
+      label: 'Tempest Conduit Spire',
+      actionLabel: 'Attune Lightning (Tempest Arc)',
+      position: [2.4, placeY(2.4, 10.6), 10.6],
+      interactionRadius: 3.6,
+      spellId: 'lightning_arc',
+      colorHex: '#8caeff',
+      physicsFactory: pf,
+      onUnlockSpell: (spellId) => {
+        const res = this.magic.unlockSpell(spellId, { autoSelect: true });
+        return { message: `Attuned ${res.spellDef.name} [Key 3]` };
+      }
+    });
+    this.worldInteractablesGroup.add(lightningConduit.root);
+    this.interaction.register(lightningConduit);
+    this._interactables.lightningConduit = lightningConduit;
+
+    this.exploration.registerLocation({
+      id: 'loc_magic_shrine',
+      name: 'Elemental Magic Training Shrine',
+      description: 'An ancient sanctuary conduit pulsing with unbound pyromantic energy.',
+      center: [4.8, placeY(4.8, 7.6), 7.6],
+      radius: 3.8,
+      hidden: false,
+      category: 'shrine'
+    });
+
+    this.questManager.activateQuest('magic_warden_trial', { silent: true });
     this.questManager.activateQuest('sanctum_awakening', { silent: true });
   }
 
@@ -472,6 +586,35 @@ export class GameplayScene {
     this.questManager.notifyEnemyDefeated(enemyId);
   }
 
+  _onEntityStatusTick(entityId, effect) {
+    if (effect?.type !== 'BURN' || effect.tickDamage <= 0) return;
+    const enemyAlive = entityId === this.enemy.id && this.enemy.isAlive();
+    if (!enemyAlive) return;
+    const res = this.damageSystem.applyHit({
+      attackerId: this.hero.entityId,
+      attackerPos: this.hero.position,
+      targetHit: {
+        targetId: entityId,
+        meta: { entityId, receiver: this.enemy.damageReceiver },
+        point: this.enemy.position.clone().add(new THREE.Vector3(0, 1.0, 0))
+      },
+      attackDef: {
+        id: 'burn_tick',
+        element: 'fire',
+        damage: effect.tickDamage,
+        staggerDamage: 0,
+        knockbackSpeed: 0
+      }
+    });
+    this.vfxManager?.particles?.emitBurst(
+      new THREE.Vector3(this.enemy.position.x, this.enemy.position.y + 1.15, this.enemy.position.z),
+      { count: 10, element: 'fire', speed: 2.8 }
+    );
+    if (res?.died) {
+      this.questManager.notifyCustomEvent('magic_defeat', entityId, 1);
+    }
+  }
+
   _onEnemyHit(info) {
     this._showNotice(
       info.died
@@ -494,6 +637,34 @@ export class GameplayScene {
     this.onProgressionChange?.();
   }
 
+  async ensureMagicClipsLoaded() {
+    if (this._magicClipsLoaded || !this.heroLoader) return;
+    this._magicClipsLoaded = true;
+    const extraClips = await this.heroLoader.loadMagicAnimations();
+    if (extraClips.length > 0) {
+      this.hero.animation.registerClips(extraClips);
+    }
+  }
+
+  upgradeSpell(spellId) {
+    const res = this.magic.upgradeSpell(spellId, this.inventory);
+    if (res.upgraded) {
+      const def = this.magic.registry.get(spellId);
+      this._showToast(
+        `${def?.name || spellId} Upgraded (Rank ${res.rank})`,
+        `Spell Power +${Math.round((res.damageMultiplier - 1) * 100)}%`,
+        2.5
+      );
+      this.onProgressionChange?.();
+      this.onMagicChange?.();
+    } else if (res.reason === 'missing_astral_shard') {
+      this._showNotice('Requires 1 Astral Crystal Shard to upgrade', 2.0);
+    } else if (res.reason === 'max_rank') {
+      this._showNotice('Spell is already at Maximum Rank', 1.8);
+    }
+    return res;
+  }
+
   activate() {
     this.active = true;
     this.paused = false;
@@ -502,6 +673,7 @@ export class GameplayScene {
     this.worldInteractablesGroup.visible = true;
     this.enemy.root.visible = true;
     this._setWorldInteractablePhysicsEnabled(true);
+    this.ensureMagicClipsLoaded().catch(() => {});
 
     // Attempt auto-load only on initial boot when valid save data exists
     if (!this._initialSaveAttempted && !this.skipAutoLoad && this.saveManager.hasValidSave()) {
@@ -525,6 +697,8 @@ export class GameplayScene {
     this.enemy.physicsController?.setEnabled(false);
     this._setWorldInteractablePhysicsEnabled(false);
     this.hero.setPhysicsEnabled(false);
+    this.magic.casting.clearAll();
+    this.vfxManager?.clearAll();
     this.targeting.clearLock();
     this.enemy.setTargetLocked(false);
   }
@@ -590,7 +764,8 @@ export class GameplayScene {
       worldFlags: {
         interactables: this.interaction.exportStates(),
         enemyDefeated: !this.enemy.isAlive()
-      }
+      },
+      magic: this.magic.exportSaveState()
     };
   }
 
@@ -627,12 +802,20 @@ export class GameplayScene {
     this.hero.setRootMotionMode('extractDelta');
     this.combatController.interrupt('load');
 
-    // Restore checkpoint, inventory, exploration, interactables, quests
+    // Restore checkpoint, inventory, exploration, interactables, quests, and magic progression
     this.checkpointManager.importState(data.checkpoint);
     this.inventory.importState(data.inventory);
     this.exploration.importState(data.exploration);
     this.interaction.importStates(data.worldFlags?.interactables);
     this.questManager.importState(data.quests);
+    this.magic.importSaveState(data.magic);
+    if (!this.questManager.quests.has('magic_warden_trial')) {
+      const prevActive = this.questManager.activeQuestId;
+      this.questManager.activateQuest('magic_warden_trial', { silent: true });
+      if (prevActive && this.questManager.quests.has(prevActive)) {
+        this.questManager.activeQuestId = prevActive;
+      }
+    }
 
     // Sync locked gate power linkage safely
     if (this._interactables.runeSwitch?.activated && this._interactables.lockedDoor && !this._interactables.lockedDoor.isOpen) {
@@ -685,7 +868,9 @@ export class GameplayScene {
     this.inventory.clear();
     this.exploration.reset();
     this.checkpointManager.reset();
-    this.questManager.reset('sanctum_awakening');
+    this.questManager.reset('magic_warden_trial');
+    this.questManager.activateQuest('sanctum_awakening', { silent: true });
+    this.magic.resetEncounterState({ restoreMana: true, keepUnlocked: false });
 
     // Reset all world interactables back to initial defaults
     for (const item of this.interaction.registry.getAll()) {
@@ -702,7 +887,7 @@ export class GameplayScene {
         item.importState({ enabled: true, locked: false, activated: false, interactedCount: 0 });
       } else if (item.category === 'switch') {
         item.importState({ enabled: true, locked: false, activated: false, interactedCount: 0 });
-      } else if (item.category === 'collectible') {
+      } else if (item.category === 'collectible' || item.category === 'spell_shrine') {
         item.importState({ enabled: true, locked: false, activated: false, interactedCount: 0 });
       }
     }
@@ -732,6 +917,8 @@ export class GameplayScene {
     this.hero.setPosition(this.playerSpawn.x, this.playerSpawn.y, this.playerSpawn.z, spawnFaceYaw);
 
     this.combatController.interrupt('restart');
+    this.magic.resetEncounterState({ restoreMana: true, keepUnlocked: _preserve });
+    this.vfxManager?.clearAll();
     this.enemy.root.visible = true;
     this.enemyController.reset(this.enemySpawn);
     this.enemy.yaw = Math.atan2(
@@ -765,6 +952,37 @@ export class GameplayScene {
 
     if (this.paused) return;
 
+    this.audioManager?.unlockFromUserGesture();
+
+    if (action === 'selectSpell1' || action === 'selectSpell2' || action === 'selectSpell3' || action === 'selectSpell4') {
+      const slot = Number(action.slice(-1));
+      const r = this.magic.selectSlot(slot);
+      if (r.selected) {
+        this._showNotice(`Spell Selected: ${r.spellDef.name} (${r.spellDef.manaCost} Mana)`, 1.5);
+      } else if (r.reason === 'locked' && r.spellDef) {
+        this._showNotice(`${r.spellDef.name} locked — Attune its Sanctum Shrine first`, 1.8);
+      }
+      return;
+    }
+
+    if (action === 'selectSpellNext' || action === 'selectSpellPrev') {
+      const unlocked = this.magic.registry.getUnlockedOrdered();
+      if (unlocked.length > 0) {
+        const idx = unlocked.findIndex((s) => s.id === this.magic.selectedSpellId);
+        const step = action === 'selectSpellNext' ? 1 : -1;
+        const next = unlocked[(idx + step + unlocked.length) % unlocked.length];
+        this.magic.selectSpell(next.id);
+        this._showNotice(`Spell Selected: ${next.name}`, 1.3);
+      }
+      return;
+    }
+
+    if (action === 'audioToggle') {
+      const muted = this.audioManager?.toggleMuted();
+      this._showNotice(muted ? 'Magic Audio Muted' : 'Magic Audio Unmuted', 1.4);
+      return;
+    }
+
     if (action === 'jump') {
       this.hero.triggerJump();
     } else if (action === 'dodge') {
@@ -776,19 +994,40 @@ export class GameplayScene {
         const c = Math.cos(camYaw);
         dodgeVec = new THREE.Vector3(-move.right * c + move.forward * s, 0, move.right * s + move.forward * c);
       }
-      this.hero.triggerDodge(dodgeVec);
+      this.magic.triggerEnhancedDodge(dodgeVec);
+    } else if (action === 'primarySpellCast') {
+      this.magic.beginPrimaryCast({ holdCharge: true });
+    } else if (action === 'defensiveAbility') {
+      const sRes = this.magic.activateShield();
+      if (sRes.activated) {
+        this._showNotice('Aegis of the Sanctum Active (80% Mitigation)', 1.8);
+      } else if (sRes.reason === 'insufficient_mana') {
+        this._showNotice('Not enough Mana for Arcane Shield', 1.4);
+      }
     } else if (action === 'lightAttack') {
+      this.magic.interruptCasting('melee');
       this.combatController.requestLightAttack();
     } else if (action === 'heavyAttack') {
+      this.magic.interruptCasting('melee');
       this.combatController.requestHeavyAttack();
     } else if (action === 'spellCast') {
-      this.combatController.requestSpellCast();
+      const qRes = this.magic.castQuickSelectedSpell();
+      if (!qRes.started && !qRes.released && qRes.reason === 'insufficient_mana') {
+        this._showNotice('Low Mana — Regenerating...', 1.3);
+      }
     } else if (action === 'lockTarget') {
       const target = this.targeting.toggleLock(this.hero.position, this.camera);
       this.enemy.setTargetLocked(target === this.enemy);
       if (target) this._showNotice(`Target Locked: ${target.name}`, 1.2);
     } else if (action === 'interact') {
       this._triggerWorldInteraction();
+    }
+  }
+
+  _handleActionReleased(action) {
+    if (!this.active || this.paused) return;
+    if (action === 'primarySpellCast') {
+      this.magic.releasePrimaryCast();
     }
   }
 
@@ -889,6 +1128,7 @@ export class GameplayScene {
     });
 
     this.combatController.update(dt);
+    this.magic.update(dt);
     this.enemyController.updateAI(dt, this.hero);
     this.enemyController.updateVisuals(dt);
 
@@ -933,6 +1173,7 @@ export class GameplayScene {
     const activeCp = this.checkpointManager.getActiveCheckpoint();
     return {
       quest: this.questManager.getActiveQuestView(),
+      magicQuest: this.questManager.getQuestView('magic_warden_trial'),
       exploration: this.exploration.getProgress(),
       inventory: this.inventory.getSnapshot(),
       interaction: this.interaction.getDiagnostics(),
@@ -971,6 +1212,7 @@ export class GameplayScene {
         yaw: Number(this.thirdPersonCamera.yaw.toFixed(2)),
         pitch: Number(this.thirdPersonCamera.pitch.toFixed(2))
       },
+      magic: this.magic.getHUDState(),
       progression: this.getProgressionDiagnostics()
     };
   }
@@ -982,6 +1224,8 @@ export class GameplayScene {
     this._unsubCombat?.();
     this._unsubInteract?.();
     this._unsubQuest?.();
+    this._unsubMagic?.();
+    this.magic.dispose();
     this.interaction.dispose();
     this.exploration.dispose();
     this.questManager.dispose();

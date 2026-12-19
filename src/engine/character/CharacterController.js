@@ -58,6 +58,7 @@ export class CharacterController {
     this.physicsController = null;
     this.physicsEnabled = false;
     this.onCombatInterrupt = null;
+    this.shieldDamageFilter = null;
 
     if (options.physicsWorld?.initialized && options.physicsFactory) {
       this.attachPhysics(options.physicsWorld, options.physicsFactory);
@@ -182,19 +183,45 @@ export class CharacterController {
     if (this.isDodging()) {
       return { applied: false, reason: 'dodge_iframe', damage: 0 };
     }
-    const res = this.health.applyDamage(payload.damage, {
-      staggerDamage: payload.staggerDamage ?? 20,
-      attackerId: payload.attackerId,
-      knockback: payload.knockback
-    });
-    if (res.applied && payload.knockback) {
-      this.applyImpulseXZ(payload.knockback.x, payload.knockback.z);
+
+    let finalDamage = payload.damage;
+    let finalStagger = payload.staggerDamage ?? 20;
+    let finalKnockback = payload.knockback;
+    let shieldBlocked = false;
+
+    if (typeof this.shieldDamageFilter === 'function') {
+      const shieldRes = this.shieldDamageFilter(payload.damage);
+      if (shieldRes?.shieldBlocked) {
+        shieldBlocked = true;
+        finalDamage = shieldRes.mitigatedDamage;
+        finalStagger = 0; // Shield braces impact without staggering caster
+        if (finalKnockback) {
+          finalKnockback = {
+            x: finalKnockback.x * 0.25,
+            z: finalKnockback.z * 0.25
+          };
+        }
+      }
     }
-    return res;
+
+    const res = this.health.applyDamage(finalDamage, {
+      staggerDamage: finalStagger,
+      attackerId: payload.attackerId,
+      knockback: finalKnockback,
+      shieldBlocked
+    });
+    if (res.applied && finalKnockback) {
+      this.applyImpulseXZ(finalKnockback.x, finalKnockback.z);
+    }
+    return { ...res, shieldBlocked };
   }
 
   _handlePlayerDamage(info) {
     if (info.died) return;
+    if (info.shieldBlocked || this.animation.getCurrentState() === 'Shield_React') {
+      // Shield_React handles visual reaction without canceling shield brace
+      return;
+    }
     this.onCombatInterrupt?.('hit');
     if (info.triggeredStagger) {
       this.animation.playState('Stagger', { force: true });
@@ -248,16 +275,26 @@ export class CharacterController {
     }
   }
 
-  triggerDodge(inputDir = null) {
+  triggerDodge(inputDir = null, opts = {}) {
     if (!this.grounded || !this.health.alive || this.isDodging()) return false;
     this.onCombatInterrupt?.('dodge');
     if (inputDir && Math.hypot(inputDir.x, inputDir.z) > 0.1) {
       this.yaw = Math.atan2(inputDir.x, inputDir.z);
     }
-    this._dodgeRemaining = 0.44;
+    const speed = opts.impulseSpeed ?? 7.6;
+    this._dodgeRemaining = opts.durationSec ?? 0.44;
     this.health.setExternalInvulnerable(true);
-    this.impulseVelocity.set(Math.sin(this.yaw) * 7.6, 0, Math.cos(this.yaw) * 7.6);
+    this.impulseVelocity.set(Math.sin(this.yaw) * speed, 0, Math.cos(this.yaw) * speed);
     return this.animation.playState('Dodge', { force: true });
+  }
+
+  playSpellAnimation(stateName, opts = {}) {
+    this.combatStance = true;
+    const played = this.animation.playState(stateName, opts);
+    if (!played && opts.fallbackClip) {
+      return this.animation.playState(opts.fallbackClip, opts);
+    }
+    return played;
   }
 
   triggerStaffAttack() {
@@ -454,7 +491,12 @@ export class CharacterController {
       animState === 'Spell_Prepare' ||
       animState === 'Spell_Charge' ||
       animState === 'Spell_Cast' ||
-      animState === 'Spell_Release';
+      animState === 'Spell_Release' ||
+      animState === 'Cast_Fire' ||
+      animState === 'Cast_Ice' ||
+      animState === 'Cast_Lightning' ||
+      animState === 'Cast_Arcane' ||
+      animState === 'Shield_Activate';
     const targetGlow = isSpell ? (animState === 'Spell_Charge' ? 2.4 : 1.8) : 0.0;
     this._castOrbMat.emissiveIntensity = THREE.MathUtils.lerp(this._castOrbMat.emissiveIntensity, targetGlow, Math.min(1, dt * 10));
     this._castOrbMat.opacity = THREE.MathUtils.lerp(this._castOrbMat.opacity, isSpell ? 0.85 : 0.0, Math.min(1, dt * 10));

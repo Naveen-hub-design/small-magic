@@ -31,6 +31,7 @@ export class EnemyController {
     this.attackRange = options.attackRange ?? 2.15;
     this.moveSpeed = options.moveSpeed ?? 2.35;
     this.attackDef = options.attackDef ?? ENEMY_ATTACKS.CONSTRUCT_SLAM;
+    this.statusEffects = options.statusEffects ?? null;
 
     this.stateMachine = new EnemyStateMachine({
       onTransition: (_from, _to, def) => {
@@ -42,7 +43,12 @@ export class EnemyController {
         if (def.id === 'DEATH') {
           this.enemy.setTargetLocked(false);
           this.enemy.physicsController?.setEnabled(false);
-          this.combatEvents?.emit('enemy_died', { enemyId: this.enemy.id });
+          this.statusEffects?.clearEntity?.(this.enemy.id);
+          this.combatEvents?.emit('enemy_died', {
+            enemyId: this.enemy.id,
+            element: this.enemy.lastDamageElement || 'physical',
+            position: this.enemy.position.clone()
+          });
         }
       }
     });
@@ -75,8 +81,12 @@ export class EnemyController {
     this.enemy.yaw += diff * Math.min(1, dt * speed);
   }
 
+  setStatusEffectManager(statusEffects) {
+    this.statusEffects = statusEffects;
+  }
+
   /**
-   * Evaluates AI decision tree, melee attack timing windows, and desired velocity.
+   * Evaluates AI decision tree, melee attack timing windows, elemental status effects, and desired velocity.
    *
    * @param {number} dtSeconds
    * @param {{ position: THREE.Vector3, isAlive?: () => boolean } | null} targetEntity
@@ -88,11 +98,21 @@ export class EnemyController {
       this.cooldownRemaining = Math.max(0, this.cooldownRemaining - dt);
     }
 
+    const statusMods = this.statusEffects ? this.statusEffects.getModifiers(this.enemy.id) : null;
+    this.enemy.setStatusModifiers(statusMods);
+
     this._desiredVel.set(0, 0, 0);
     const state = this.stateMachine.currentState;
 
     if (state === 'DEATH' || !this.enemy.health.alive) {
       if (state !== 'DEATH') this.stateMachine.transition('DEATH', { force: true });
+      return;
+    }
+
+    if (statusMods?.stunned) {
+      if (state !== 'STAGGER') {
+        this.stateMachine.transition('STAGGER', { force: true });
+      }
       return;
     }
 
@@ -105,7 +125,7 @@ export class EnemyController {
     }
 
     if (state === 'STAGGER') {
-      if (this.stateMachine.stateElapsed >= 1.35) {
+      if (this.stateMachine.stateElapsed >= 1.15) {
         this.stateMachine.transition('ALERT', { force: true });
       }
       return;
@@ -197,7 +217,9 @@ export class EnemyController {
     }
 
     this.stateMachine.transition('APPROACH');
-    this._desiredVel.set((dx / dist) * this.moveSpeed, 0, (dz / dist) * this.moveSpeed);
+    const moveMult = statusMods?.moveSpeedMultiplier ?? 1.0;
+    const effSpeed = this.moveSpeed * moveMult;
+    this._desiredVel.set((dx / dist) * effSpeed, 0, (dz / dist) * effSpeed);
   }
 
   stepPhysics(fixedDt) {
@@ -212,6 +234,7 @@ export class EnemyController {
     this.cooldownRemaining = 0;
     this._desiredVel.set(0, 0, 0);
     this._hitIdsThisSwing.clear();
+    this.statusEffects?.clearEntity?.(this.enemy.id);
     this.enemy.reset(spawnPos);
     this.stateMachine.reset('IDLE');
   }
@@ -226,6 +249,8 @@ export class EnemyController {
       maxHp: this.enemy.health.maxHp,
       stagger: Number(this.enemy.health.currentStagger.toFixed(1)),
       staggerThreshold: this.enemy.health.staggerThreshold,
+      lastDamageElement: this.enemy.lastDamageElement,
+      activeStatuses: this.statusEffects ? this.statusEffects.getActiveEffects(this.enemy.id).map((e) => e.type) : [],
       position: [
         Number(this.enemy.position.x.toFixed(2)),
         Number(this.enemy.position.y.toFixed(2)),

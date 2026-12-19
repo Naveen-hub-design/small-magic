@@ -232,6 +232,7 @@ export class EnemyBase {
     const rig = buildConstructSentinelRig();
     this.modelRoot = rig.root;
     this.materials = rig.materials;
+    this.basaltMat = rig.materials[0];
     this.runeMat = rig.runeMat;
     this.lockRing = rig.lockRing;
     this.root.add(this.modelRoot);
@@ -290,6 +291,16 @@ export class EnemyBase {
     this.grounded = true;
     this._hitFlashRemaining = 0;
     this._lockedOn = false;
+    this.lastDamageElement = 'physical';
+    this.animSpeedScale = 1.0;
+    this.activeElementalState = {
+      burning: false,
+      chilled: false,
+      stunned: false,
+      arcaneMarked: false
+    };
+    this.onElementalFeedback = options.onElementalFeedback ?? null;
+    this._baseBasaltColor = this.basaltMat?.color ? this.basaltMat.color.clone() : new THREE.Color('#272b35');
   }
 
   isAlive() {
@@ -332,6 +343,28 @@ export class EnemyBase {
     this.knockbackVelocity.z += vz;
   }
 
+  setStatusModifiers(mods) {
+    if (!mods) {
+      this.animSpeedScale = 1.0;
+      this.activeElementalState.burning = false;
+      this.activeElementalState.chilled = false;
+      this.activeElementalState.stunned = false;
+      this.activeElementalState.arcaneMarked = false;
+      return;
+    }
+    this.animSpeedScale = mods.stunned ? 0.25 : mods.animSpeedMultiplier ?? 1.0;
+    this.activeElementalState.burning = Boolean(mods.burning);
+    this.activeElementalState.chilled = Boolean(mods.chilled);
+    this.activeElementalState.stunned = Boolean(mods.stunned);
+    this.activeElementalState.arcaneMarked = Boolean(mods.arcaneMarked);
+  }
+
+  onElementalHit(info) {
+    this.lastDamageElement = info?.element || this.lastDamageElement || 'physical';
+    this.flashHit(0.20);
+    this.onElementalFeedback?.({ enemy: this, ...info });
+  }
+
   /**
    * Fixed physics step resolving enemy gravity, knockback, and AI steering through Rapier.
    */
@@ -372,25 +405,57 @@ export class EnemyBase {
     this.root.position.copy(this.position);
     this.root.rotation.y = this.yaw;
 
-    this.mixer.update(dt);
+    this.mixer.update(dt * this.animSpeedScale);
     this.health.update(dt);
 
     if (this._hitFlashRemaining > 0) {
       this._hitFlashRemaining = Math.max(0, this._hitFlashRemaining - dt);
-      this.runeMat.emissive.set('#ffffff');
+      const flashColor =
+        this.lastDamageElement === 'fire'
+          ? '#ff923a'
+          : this.lastDamageElement === 'ice'
+          ? '#9cf3ff'
+          : this.lastDamageElement === 'lightning'
+          ? '#bfd8ff'
+          : this.lastDamageElement === 'arcane'
+          ? '#cf88ff'
+          : '#ffffff';
+      this.runeMat.emissive.set(flashColor);
       this.runeMat.emissiveIntensity = 3.6;
+    } else if (!this.health.alive) {
+      this.runeMat.emissive.set('#1a1f28');
+      this.runeMat.emissiveIntensity = 0.05;
+    } else if (this.activeElementalState.stunned) {
+      this.runeMat.emissive.set('#96bcff');
+      this.runeMat.emissiveIntensity = 2.6 + Math.sin(performance.now() * 0.03) * 0.8;
+    } else if (this.activeElementalState.chilled) {
+      this.runeMat.emissive.set('#59dcff');
+      this.runeMat.emissiveIntensity = 2.1;
+    } else if (this.activeElementalState.burning) {
+      this.runeMat.emissive.set('#ff631c');
+      this.runeMat.emissiveIntensity = 2.4 + Math.sin(performance.now() * 0.018) * 0.45;
+    } else if (this.activeElementalState.arcaneMarked) {
+      this.runeMat.emissive.set('#c46eff');
+      this.runeMat.emissiveIntensity = 2.15;
     } else if (stateId === 'ATTACK_PREP') {
       this.runeMat.emissive.set('#ffaa00');
       this.runeMat.emissiveIntensity = 2.8;
     } else if (stateId === 'STAGGER') {
       this.runeMat.emissive.set('#44d8ff');
       this.runeMat.emissiveIntensity = 1.4;
-    } else if (!this.health.alive) {
-      this.runeMat.emissive.set('#1a1f28');
-      this.runeMat.emissiveIntensity = 0.05;
     } else {
       this.runeMat.emissive.set('#ff4224');
       this.runeMat.emissiveIntensity = 1.65;
+    }
+
+    if (this.basaltMat?.color) {
+      if (this.activeElementalState.chilled && this.health.alive) {
+        this.basaltMat.color.lerp(new THREE.Color('#355264'), Math.min(1, dt * 8));
+      } else if (this.activeElementalState.burning && this.health.alive) {
+        this.basaltMat.color.lerp(new THREE.Color('#3b231e'), Math.min(1, dt * 8));
+      } else {
+        this.basaltMat.color.lerp(this._baseBasaltColor, Math.min(1, dt * 8));
+      }
     }
 
     if (this.lockRing) {
@@ -403,6 +468,12 @@ export class EnemyBase {
     this.knockbackVelocity.set(0, 0, 0);
     this.verticalVelocity = 0;
     this.grounded = true;
+    this.lastDamageElement = 'physical';
+    this.animSpeedScale = 1.0;
+    this.setStatusModifiers(null);
+    if (this.basaltMat?.color) {
+      this.basaltMat.color.copy(this._baseBasaltColor);
+    }
     this.position.copy(newPos);
     this.root.visible = true;
     this.physicsController?.setEnabled(true);

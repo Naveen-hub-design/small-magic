@@ -12,9 +12,16 @@ export const DEFAULT_INPUT_BINDINGS = Object.freeze({
   walk: ['AltLeft'],
   jump: ['Space'],
   dodge: ['ControlLeft', 'ControlRight', 'KeyR'],
-  lightAttack: ['MouseLeft', 'KeyJ'],
-  heavyAttack: ['MouseRight', 'KeyK'],
+  primarySpellCast: ['MouseLeft', 'KeyF'],
+  defensiveAbility: ['MouseRight', 'KeyV'],
+  lightAttack: ['KeyJ'],
+  heavyAttack: ['KeyK'],
   spellCast: ['KeyQ'],
+  selectSpell1: ['Digit1'],
+  selectSpell2: ['Digit2'],
+  selectSpell3: ['Digit3'],
+  selectSpell4: ['Digit4'],
+  audioToggle: ['KeyM'],
   interact: ['KeyE'],
   inventoryToggle: ['KeyI', 'KeyB'],
   quickSave: ['F5'],
@@ -30,6 +37,7 @@ export class InputManager {
    *   bindings?: Record<string, string[]>,
    *   bufferWindowMs?: number,
    *   onActionPressed?: (action: string) => void,
+   *   onActionReleased?: (action: string) => void,
    *   onPauseToggle?: () => void,
    *   onPointerLockChange?: (locked: boolean) => void
    * }} [options]
@@ -44,6 +52,7 @@ export class InputManager {
 
     this.bufferWindowMs = options.bufferWindowMs ?? 190;
     this.onActionPressed = options.onActionPressed ?? null;
+    this.onActionReleased = options.onActionReleased ?? null;
     this.onPauseToggle = options.onPauseToggle ?? null;
     this.onPointerLockChange = options.onPointerLockChange ?? null;
 
@@ -190,7 +199,12 @@ export class InputManager {
   }
 
   triggerSyntheticCodeUp(code) {
-    this.pressedCodes.delete(code);
+    const wasDown = this.pressedCodes.delete(code);
+    if (!wasDown || !this.enabled || this.paused) return;
+    const actions = this._matchCode(code);
+    for (const action of actions) {
+      this.onActionReleased?.(action);
+    }
   }
 
   addLookDelta(dx, dy) {
@@ -295,15 +309,18 @@ export class InputManager {
     this._lookDeltaY += rawRY * dtSeconds * 460;
 
     const buttonActionMap = [
-      [0, 'jump'],            // A / Cross
-      [1, 'dodge'],           // B / Circle
-      [2, 'lightAttack'],     // X / Square
-      [3, 'heavyAttack'],     // Y / Triangle
-      [4, 'lockTarget'],      // LB
-      [5, 'spellCast'],       // RB
-      [8, 'inventoryToggle'], // Select / View
-      [9, 'pause'],           // Start
-      [12, 'interact']        // D-Pad Up
+      [0, 'jump'],             // A / Cross
+      [1, 'dodge'],            // B / Circle
+      [2, 'lightAttack'],      // X / Square
+      [3, 'heavyAttack'],      // Y / Triangle
+      [4, 'lockTarget'],       // LB
+      [5, 'primarySpellCast'], // RB (supports press + hold charge)
+      [6, 'defensiveAbility'], // LT (Arcane Shield)
+      [8, 'inventoryToggle'],  // Select / View
+      [9, 'pause'],            // Start
+      [12, 'interact'],        // D-Pad Up
+      [14, 'selectSpellPrev'],  // D-Pad Left
+      [15, 'selectSpellNext']   // D-Pad Right
     ];
     for (const [btnIdx, action] of buttonActionMap) {
       const isDown = Boolean(pad.buttons[btnIdx]?.pressed);
@@ -314,6 +331,10 @@ export class InputManager {
         } else if (!this.paused && this.enabled) {
           this.queueAction(action, nowMs);
           this.onActionPressed?.(action);
+        }
+      } else if (!isDown && this._prevGamepadButtons.has(key)) {
+        if (!this.paused && this.enabled) {
+          this.onActionReleased?.(action);
         }
       }
       if (isDown) this._prevGamepadButtons.add(key);

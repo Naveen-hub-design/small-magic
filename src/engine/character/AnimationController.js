@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { AnimationEvents, DEFAULT_HERO_ANIMATION_EVENTS } from './AnimationEvents.js';
-import { AnimationStateMachine, HERO_ANIMATION_STATES } from './AnimationStateMachine.js';
+import {
+  AnimationStateMachine,
+  HERO_ANIMATION_STATES,
+  HERO_MAGIC_ANIMATION_STATES
+} from './AnimationStateMachine.js';
 
 /**
  * Orchestrates smooth glTF clip playback, state-machine transitions, crossfading,
@@ -97,6 +101,34 @@ export class AnimationController {
     return Array.from(this.clips.keys());
   }
 
+  /**
+   * Registers supplemental state definitions cleanly onto the state machine.
+   */
+  registerStates(stateDefs = HERO_MAGIC_ANIMATION_STATES) {
+    this.stateMachine.registerStates(stateDefs);
+  }
+
+  /**
+   * Registers supplemental animation clips (e.g. M6 elemental spell/shield actions) cleanly onto the mixer.
+   *
+   * @param {THREE.AnimationClip[]} extraClips
+   * @param {Record<string, any>} [extraStates]
+   */
+  registerClips(extraClips = [], extraStates = HERO_MAGIC_ANIMATION_STATES) {
+    if (extraStates) {
+      this.registerStates(extraStates);
+    }
+    let added = 0;
+    for (const clip of extraClips) {
+      if (!clip?.name || this.clips.has(clip.name)) continue;
+      this.clips.set(clip.name, clip);
+      const action = this.mixer.clipAction(clip);
+      this.actions.set(clip.name, action);
+      added += 1;
+    }
+    return added;
+  }
+
   getCurrentState() {
     return this.stateMachine.currentState;
   }
@@ -148,7 +180,11 @@ export class AnimationController {
   }
 
   _handleTransition(fromState, toState, fadeSec, def) {
-    const nextAction = this.actions.get(toState);
+    const nextAction =
+      this.actions.get(toState) ||
+      (def?.fallbackClip ? this.actions.get(def.fallbackClip) : null) ||
+      this.actions.get('Spell_Cast') ||
+      null;
     if (!nextAction) return;
 
     nextAction.enabled = true;

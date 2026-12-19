@@ -74,6 +74,80 @@ export const QUEST_DEFINITIONS = Object.freeze({
       healRatio: 1.0,
       title: 'Sanctum Warden Initiate'
     })
+  }),
+
+  magic_warden_trial: Object.freeze({
+    id: 'magic_warden_trial',
+    title: 'Trial of the Elemental Conduits',
+    description:
+      'Discover the Magic Training Shrine, attune Fire, Ice, and Lightning tombs, cast Arcane Shield, unleash a Charged Spell, and fell the Sentinel with magic.',
+    autoActivate: false,
+    objectives: Object.freeze([
+      Object.freeze({
+        id: 'mobj_discover_magic_shrine',
+        title: 'Discover the Magic Training Shrine',
+        type: 'discover',
+        targetId: 'loc_magic_shrine',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'mobj_unlock_fire',
+        title: 'Unlock Fire (Pyreball Surge) at Training Shrine',
+        type: 'magic_unlock',
+        targetId: 'fire_pyre',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'mobj_unlock_ice',
+        title: 'Attune Glacial Tome (Ice Lance)',
+        type: 'magic_unlock',
+        targetId: 'ice_lance',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'mobj_unlock_lightning',
+        title: 'Attune Tempest Conduit (Tempest Arc)',
+        type: 'magic_unlock',
+        targetId: 'lightning_arc',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'mobj_cast_shield',
+        title: 'Summon Arcane Shield (Right Mouse / V)',
+        type: 'magic_ability',
+        targetId: 'arcane_shield',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'mobj_charged_spell',
+        title: 'Hit Sentinel with a Charged Spell',
+        type: 'magic_charged_hit',
+        targetId: 'construct_sentinel_01',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'mobj_defeat_magic',
+        title: 'Defeat the Sentinel using Magic',
+        type: 'magic_defeat',
+        targetId: 'construct_sentinel_01',
+        targetCount: 1,
+        optional: false
+      })
+    ]),
+    rewards: Object.freeze({
+      items: Object.freeze([
+        Object.freeze({ itemId: 'astral_shard', quantity: 2 }),
+        Object.freeze({ itemId: 'warden_elixir', quantity: 1 })
+      ]),
+      healRatio: 1.0,
+      title: 'Archon of the Sanctum Elements'
+    })
   })
 });
 

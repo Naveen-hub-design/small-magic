@@ -131,6 +131,23 @@ export class QuestManager {
     return this._processEvent('defeat', enemyId, 1);
   }
 
+  notifyCustomEvent(type, targetId, amount = 1) {
+    return this._processEvent(type, targetId, amount);
+  }
+
+  getQuestView(questId) {
+    const q = this.quests.get(questId);
+    if (!q) return null;
+    const summary = q.tracker.getSummary();
+    return {
+      id: q.id,
+      title: q.title,
+      description: q.description,
+      status: q.status,
+      ...summary
+    };
+  }
+
   getActiveQuestView() {
     const q = this.quests.get(this.activeQuestId) ?? Array.from(this.quests.values())[0] ?? null;
     if (!q) return null;

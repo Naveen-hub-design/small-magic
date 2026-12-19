@@ -37,6 +37,27 @@ export const DEFAULT_HERO_ANIMATION_EVENTS = Object.freeze({
     { timeNorm: 0.36, name: 'spell_release', payload: { socket: 'Socket_Cast_Center' } },
     { timeNorm: 0.75, name: 'spell_followthrough', payload: {} }
   ],
+  Spell_Release: [
+    { timeNorm: 0.24, name: 'spell_release', payload: { socket: 'Socket_Cast_R', charged: true } }
+  ],
+  Cast_Fire: [
+    { timeNorm: 0.34, name: 'spell_release', payload: { socket: 'Socket_Cast_R', element: 'fire' } }
+  ],
+  Cast_Ice: [
+    { timeNorm: 0.30, name: 'spell_release', payload: { socket: 'Socket_Cast_R', element: 'ice' } }
+  ],
+  Cast_Lightning: [
+    { timeNorm: 0.28, name: 'spell_release', payload: { socket: 'Socket_Cast_R', element: 'lightning' } }
+  ],
+  Cast_Arcane: [
+    { timeNorm: 0.36, name: 'spell_release', payload: { socket: 'Socket_Cast_Center', element: 'arcane' } }
+  ],
+  Shield_Activate: [
+    { timeNorm: 0.22, name: 'shield_barrier_open', payload: { socket: 'Socket_Cast_Center' } }
+  ],
+  Shield_React: [
+    { timeNorm: 0.15, name: 'shield_deflect', payload: { socket: 'Socket_Cast_Center' } }
+  ],
   Death: [{ timeNorm: 0.78, name: 'death_collapse', payload: {} }]
 });
 

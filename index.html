@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Magic Game Engine — Milestone 5 World Interaction &amp; Progression</title>
+    <title>Magic Game Engine — Milestone 6 Elemental Magic &amp; VFX</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -271,12 +271,12 @@
       .gp-player-panel {
         position: absolute;
         bottom: 18px;
-        left: 18px;
-        width: 320px;
+        left: 14px;
+        width: 296px;
         background: var(--hud-bg);
         border: 1px solid var(--hud-border);
         border-radius: 10px;
-        padding: 10px 12px;
+        padding: 9px 11px;
         backdrop-filter: blur(10px);
       }
 
@@ -296,16 +296,176 @@
       .gp-controls-card {
         position: absolute;
         bottom: 18px;
-        right: 18px;
-        width: 330px;
+        right: 14px;
+        width: 300px;
         background: var(--hud-bg);
         border: 1px solid var(--hud-border);
         border-radius: 10px;
-        padding: 9px 12px;
-        font-size: 10.5px;
-        line-height: 1.48;
+        padding: 8px 11px;
+        font-size: 10px;
+        line-height: 1.44;
         color: var(--hud-muted);
         backdrop-filter: blur(10px);
+      }
+
+      .gp-bar-fill-mana {
+        height: 100%;
+        width: 100%;
+        background: linear-gradient(90deg, #2778ff, #54ecff);
+        transition: width 0.08s ease;
+      }
+
+      .gp-magic-bar {
+        position: absolute;
+        bottom: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 420px;
+        pointer-events: auto;
+        background: var(--hud-bg);
+        border: 1px solid var(--hud-border);
+        border-radius: 12px;
+        padding: 8px 10px;
+        backdrop-filter: blur(10px);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+      }
+
+      .gp-magic-meta-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 6px;
+      }
+
+      .gp-shield-pill {
+        font-size: 10px;
+        font-weight: 700;
+        padding: 3px 8px;
+        border-radius: 999px;
+        border: 1px solid rgba(94, 240, 255, 0.4);
+        background: rgba(59, 228, 255, 0.14);
+        color: #9bf6ff;
+      }
+
+      .gp-shield-pill.active {
+        border-color: #ffcf6e;
+        background: rgba(255, 207, 110, 0.22);
+        color: #ffe8a3;
+      }
+
+      .gp-shield-pill.cooldown {
+        border-color: rgba(152, 174, 200, 0.3);
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--hud-muted);
+      }
+
+      .gp-charge-wrap {
+        flex: 1;
+        height: 14px;
+        background: rgba(255, 255, 255, 0.08);
+        border-radius: 999px;
+        overflow: hidden;
+        position: relative;
+        display: none;
+      }
+
+      .gp-charge-fill {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, #44e6ff, #ffcf6e);
+      }
+
+      .gp-charge-label {
+        position: absolute;
+        inset: 0;
+        font-size: 9px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #08121f;
+      }
+
+      .gp-spell-slots {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+      }
+
+      .gp-spell-slot {
+        position: relative;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 8px;
+        padding: 6px 6px 5px;
+        cursor: pointer;
+        overflow: hidden;
+        text-align: left;
+        transition: border-color 0.12s ease, transform 0.1s ease;
+      }
+
+      .gp-spell-slot.selected {
+        border-color: var(--slot-color, var(--hud-accent));
+        box-shadow: 0 0 12px rgba(82, 239, 255, 0.25);
+        background: rgba(255, 255, 255, 0.1);
+      }
+
+      .gp-spell-slot.locked {
+        opacity: 0.48;
+        border-style: dashed;
+      }
+
+      .gp-spell-cd {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(6, 12, 22, 0.78);
+        pointer-events: none;
+      }
+
+      .gp-spell-top {
+        display: flex;
+        justify-content: space-between;
+        font-size: 9.5px;
+        font-weight: 800;
+        color: var(--hud-muted);
+      }
+
+      .gp-spell-name {
+        font-size: 11px;
+        font-weight: 700;
+        color: #ffffff;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-top: 1px;
+      }
+
+      .gp-spell-sub {
+        font-size: 9px;
+        color: var(--hud-muted);
+        display: flex;
+        justify-content: space-between;
+      }
+
+      .gp-quest-tabs {
+        display: flex;
+        gap: 4px;
+        margin-bottom: 5px;
+      }
+
+      .gp-spellbook-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 8px;
+        border-radius: 7px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        font-size: 11px;
       }
 
       .gp-bar-header {
@@ -447,7 +607,7 @@
 
       .gp-interact-prompt {
         position: absolute;
-        bottom: 124px;
+        bottom: 142px;
         left: 50%;
         transform: translateX(-50%);
         display: flex;

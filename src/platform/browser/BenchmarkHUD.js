@@ -46,6 +46,9 @@ export class BenchmarkHUD {
     this._lastPromptSig = '';
     this._lastToastSig = '';
     this._lastInvSig = '';
+    this._lastMagicSig = '';
+    this._activeQuestTab = 'sanctum';
+    this._latestProgSnap = null;
     this._build();
   }
 
@@ -56,7 +59,7 @@ export class BenchmarkHUD {
       <div class="hud-panel hud-top-left">
         <div class="hud-header">
           <div>
-            <div class="hud-badge">MILESTONE 5 · WORLD INTERACTION &amp; PROGRESSION</div>
+            <div class="hud-badge">MILESTONE 6 · ELEMENTAL MAGIC &amp; VFX</div>
             <h1 class="hud-title">MAGIC GAME ENGINE</h1>
           </div>
           <button id="btn-hud-hide" class="hud-btn hud-btn-ghost" title="Toggle HUD (H)">Hide</button>
@@ -231,6 +234,10 @@ export class BenchmarkHUD {
         </div>
 
         <div id="gp-quest-panel" class="gp-quest-panel">
+          <div class="gp-quest-tabs">
+            <button id="btn-quest-tab-sanctum" class="hud-btn active" style="flex:1;padding:3px 6px;font-size:10px">Sanctum Quest</button>
+            <button id="btn-quest-tab-magic" class="hud-btn" style="flex:1;padding:3px 6px;font-size:10px">Magic Trial</button>
+          </div>
           <div style="display:flex;justify-content:space-between;align-items:center">
             <div class="hud-badge">ACTIVE QUEST</div>
             <span data-gp="quest-progress" style="font-size:10px;color:var(--hud-muted)">0 / 6</span>
@@ -253,8 +260,15 @@ export class BenchmarkHUD {
             <span>KAELEN · ASTRAL WARDEN</span>
             <span data-gp="player-hp-text" style="color:#5ef5b8">100 / 100 HP</span>
           </div>
-          <div class="gp-bar-track" style="margin-bottom:6px">
+          <div class="gp-bar-track" style="margin-bottom:5px">
             <div class="gp-bar-fill-hp" data-gp="player-hp-bar"></div>
+          </div>
+          <div class="gp-bar-header" style="margin-bottom:3px;font-size:10px">
+            <span style="color:#7ae8ff">ASTRAL MANA</span>
+            <span data-gp="player-mana-text" style="color:#7ae8ff">100 / 100 MP</span>
+          </div>
+          <div class="gp-bar-track" style="height:7px;margin-bottom:5px">
+            <div class="gp-bar-fill-mana" data-gp="player-mana-bar"></div>
           </div>
           <div class="gp-bar-header" style="margin-bottom:0;font-size:10px;color:var(--hud-muted)">
             <span data-gp="player-state">Grounded · Idle</span>
@@ -262,19 +276,32 @@ export class BenchmarkHUD {
           </div>
         </div>
 
+        <div id="gp-magic-bar" class="gp-magic-bar">
+          <div class="gp-magic-meta-row">
+            <span id="gp-shield-pill" class="gp-shield-pill" data-gp="shield-pill">RMB / V · AEGIS READY</span>
+            <div id="gp-charge-wrap" class="gp-charge-wrap">
+              <div id="gp-charge-fill" class="gp-charge-fill"></div>
+              <span id="gp-charge-label" class="gp-charge-label">CHARGING</span>
+            </div>
+            <button id="btn-audio-mute" class="hud-btn" style="padding:2px 8px;font-size:10px" title="Toggle Audio (M)">Audio: ON</button>
+          </div>
+          <div id="gp-spell-slots" class="gp-spell-slots"></div>
+        </div>
+
         <div class="gp-controls-card">
-          <div style="font-weight:700;color:var(--hud-accent);margin-bottom:3px">GAMEPLAY &amp; PROGRESSION CONTROLS</div>
-          <div><b>WASD</b> Move · <b>Shift</b> Sprint · <b>Space</b> Jump · <b>Ctrl / R</b> Dodge</div>
-          <div><b>LMB / J</b> Light Combo · <b>RMB / K</b> Heavy · <b>Q</b> Spell · <b>Tab</b> Lock</div>
-          <div><b>E</b> Interact · <b>I / B</b> Inventory · <b>F5</b> Save · <b>F9</b> Load · <b>Esc</b> Pause</div>
+          <div style="font-weight:700;color:var(--hud-accent);margin-bottom:2px">WARDEN CONTROLS (M6)</div>
+          <div><b>WASD</b> Move · <b>Shift</b> Sprint · <b>Space</b> Jump · <b>Ctrl/R</b> Step</div>
+          <div><b>1-4</b> Element · <b>LMB/F</b> Cast (Hold Charge) · <b>RMB/V</b> Shield · <b>Q</b> Quick</div>
+          <div><b>J/K</b> Melee · <b>Tab</b> Lock · <b>E</b> Interact · <b>I</b> Inv · <b>M</b> Audio · <b>F5/F9</b> Save</div>
         </div>
 
         <div id="gp-pause-modal" class="gp-pause-modal" style="display:none">
-          <div class="gp-pause-card">
+          <div class="gp-pause-card" style="width:420px;max-height:86vh;overflow-y:auto">
             <div class="hud-badge">GAME PAUSED</div>
             <h2 style="margin:6px 0 8px;font-size:18px">Arcane Meadow Sanctum</h2>
-            <div id="gp-pause-status" style="font-size:11px;color:var(--hud-accent);margin-bottom:10px;min-height:16px"></div>
-            <div style="display:flex;flex-direction:column;gap:7px">
+            <div id="gp-pause-status" style="font-size:11px;color:var(--hud-accent);margin-bottom:8px;min-height:16px"></div>
+            <div id="gp-pause-spellbook" style="display:flex;flex-direction:column;gap:5px;margin-bottom:10px;text-align:left"></div>
+            <div style="display:flex;flex-direction:column;gap:6px">
               <button id="btn-gp-resume" class="hud-btn hud-btn-accent" style="padding:8px">Resume Game (Esc)</button>
               <button id="btn-gp-inventory" class="hud-btn" style="padding:8px">Open Inventory (I)</button>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
@@ -399,6 +426,28 @@ export class BenchmarkHUD {
     root.querySelector('#btn-gp-exit').addEventListener('click', () => {
       this.setSceneModeActive('sanctum');
       this.callbacks.onSceneModeChange?.('sanctum');
+    });
+
+    root.querySelector('#btn-quest-tab-sanctum')?.addEventListener('click', () => {
+      this._activeQuestTab = 'sanctum';
+      this._lastQuestSig = '';
+      root.querySelector('#btn-quest-tab-sanctum')?.classList.add('active');
+      root.querySelector('#btn-quest-tab-magic')?.classList.remove('active');
+      if (this._latestProgSnap) this._updateProgressionHUD(this._latestProgSnap);
+    });
+
+    root.querySelector('#btn-quest-tab-magic')?.addEventListener('click', () => {
+      this._activeQuestTab = 'magic';
+      this._lastQuestSig = '';
+      root.querySelector('#btn-quest-tab-magic')?.classList.add('active');
+      root.querySelector('#btn-quest-tab-sanctum')?.classList.remove('active');
+      if (this._latestProgSnap) this._updateProgressionHUD(this._latestProgSnap);
+    });
+
+    root.querySelector('#btn-audio-mute')?.addEventListener('click', () => {
+      const muted = this.callbacks.onToggleAudio?.();
+      const btn = root.querySelector('#btn-audio-mute');
+      if (btn) btn.textContent = muted ? 'Audio: MUTED' : 'Audio: ON';
     });
 
     root.querySelector('#btn-backend-webgl2').addEventListener('click', () => {
@@ -621,7 +670,11 @@ export class BenchmarkHUD {
       }
 
       if (gp.progression) {
+        this._latestProgSnap = gp.progression;
         this._updateProgressionHUD(gp.progression);
+      }
+      if (gp.magic) {
+        this._updateMagicHUD(gp.magic, snapshot.audio);
       }
       this.setPaused(gp.paused);
     }
@@ -657,11 +710,11 @@ export class BenchmarkHUD {
       }
     }
 
-    // 2. Quest & Exploration Card (memoized)
-    const q = prog.quest;
+    // 2. Quest & Exploration Card (memoized — supports Sanctum Quest + Magic Trial tabs)
+    const q = this._activeQuestTab === 'magic' && prog.magicQuest ? prog.magicQuest : prog.quest;
     const ex = prog.exploration;
     const cp = prog.checkpoint;
-    const qSig = `${q?.status}|${q?.requiredCompleted}/${q?.requiredTotal}|${q?.optionalCompleted}|${q?.objectives?.map((o) => `${o.id}:${o.completed}:${o.currentCount}`).join(',')}|${ex?.discoveredCount}/${ex?.collectiblesFound}|${cp?.activeId}`;
+    const qSig = `${this._activeQuestTab}|${q?.status}|${q?.requiredCompleted}/${q?.requiredTotal}|${q?.optionalCompleted}|${q?.objectives?.map((o) => `${o.id}:${o.completed}:${o.currentCount}`).join(',')}|${ex?.discoveredCount}/${ex?.collectiblesFound}|${cp?.activeId}`;
     if (qSig !== this._lastQuestSig) {
       this._lastQuestSig = qSig;
       const qTitle = this.root.querySelector('[data-gp="quest-title"]');
@@ -720,6 +773,94 @@ export class BenchmarkHUD {
         this._lastInvSig = invSig;
         this.inventoryUI.render(prog.inventory);
       }
+    }
+  }
+
+  _updateMagicHUD(magic, audioStats = null) {
+    const mBar = this.root.querySelector('[data-gp="player-mana-bar"]');
+    const mTxt = this.root.querySelector('[data-gp="player-mana-text"]');
+    if (mBar) mBar.style.width = `${Math.round(magic.manaRatio * 100)}%`;
+    if (mTxt) mTxt.textContent = `${magic.mana} / ${magic.maxMana} MP`;
+
+    const chargeWrap = this.root.querySelector('#gp-charge-wrap');
+    const chargeFill = this.root.querySelector('#gp-charge-fill');
+    const chargeLabel = this.root.querySelector('#gp-charge-label');
+    if (chargeWrap && chargeFill && chargeLabel) {
+      if (magic.castState === 'CHARGING' || (magic.castState === 'PREPARING' && magic.chargeRatio > 0)) {
+        chargeWrap.style.display = 'block';
+        const pct = Math.round(magic.chargeRatio * 100);
+        chargeFill.style.width = `${Math.max(12, pct)}%`;
+        chargeLabel.textContent = `CHARGING ${pct}%`;
+      } else {
+        chargeWrap.style.display = 'none';
+      }
+    }
+
+    const shieldPill = this.root.querySelector('#gp-shield-pill');
+    if (shieldPill) {
+      shieldPill.classList.toggle('active', Boolean(magic.shieldActive));
+      shieldPill.classList.toggle('cooldown', !magic.shieldActive && magic.shieldCooldownRemaining > 0);
+      shieldPill.textContent = magic.shieldActive
+        ? `AEGIS ACTIVE · ${magic.shieldRemainingSec.toFixed(1)}s (${magic.shieldAbsorbRemaining})`
+        : magic.shieldCooldownRemaining > 0
+          ? `AEGIS · ${magic.shieldCooldownRemaining.toFixed(1)}s`
+          : 'RMB / V · AEGIS READY';
+    }
+
+    if (audioStats) {
+      const muteBtn = this.root.querySelector('#btn-audio-mute');
+      if (muteBtn) muteBtn.textContent = audioStats.muted ? 'Audio: MUTED' : 'Audio: ON';
+    }
+
+    const sig = JSON.stringify(
+      magic.spells.map((s) => `${s.id}:${s.unlocked}:${s.selected}:${s.cooldownRemaining}:${s.rank}:${s.affordable}`)
+    );
+    if (sig === this._lastMagicSig) return;
+    this._lastMagicSig = sig;
+
+    const slotsEl = this.root.querySelector('#gp-spell-slots');
+    if (slotsEl) {
+      slotsEl.innerHTML = magic.spells
+        .map((s) => {
+          const cdPct = Math.round((s.cooldownRatio || 0) * 100);
+          return (
+            `<button class="gp-spell-slot ${s.selected ? 'selected' : ''} ${s.unlocked ? '' : 'locked'}" ` +
+            `data-spell-id="${s.id}" style="--slot-color:${s.colorPrimary}" title="${s.name}: ${s.description}">` +
+            `<div class="gp-spell-cd" style="height:${cdPct}%"></div>` +
+            `<div class="gp-spell-top"><span>[${s.slotIndex}] ${s.shortName.toUpperCase()}</span><span>R${s.rank}</span></div>` +
+            `<div class="gp-spell-name">${s.name}</div>` +
+            `<div class="gp-spell-sub"><span>${s.unlocked ? `${s.manaCost} MP` : 'LOCKED'}</span>` +
+            `<span>${s.cooldownRemaining > 0 ? `${s.cooldownRemaining.toFixed(1)}s` : s.selected ? 'ACTIVE' : ''}</span></div>` +
+            `</button>`
+          );
+        })
+        .join('');
+
+      slotsEl.querySelectorAll('[data-spell-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.callbacks.onSelectSpell?.(btn.getAttribute('data-spell-id'));
+        });
+      });
+    }
+
+    const spellbookEl = this.root.querySelector('#gp-pause-spellbook');
+    if (spellbookEl) {
+      spellbookEl.innerHTML = magic.spells
+        .filter((s) => s.unlocked)
+        .map(
+          (s) =>
+            `<div class="gp-spellbook-row">` +
+            `<div><b style="color:${s.colorPrimary}">${s.name}</b> (Rank ${s.rank}/${s.maxRank})</div>` +
+            `<button class="hud-btn" data-upgrade-spell="${s.id}" ${s.rank >= s.maxRank ? 'disabled' : ''}>` +
+            `${s.rank >= s.maxRank ? 'MAXED' : 'Upgrade (1 Shard)'}</button></div>`
+        )
+        .join('');
+
+      spellbookEl.querySelectorAll('[data-upgrade-spell]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.callbacks.onUpgradeSpell?.(btn.getAttribute('data-upgrade-spell'));
+        });
+      });
     }
   }
 
