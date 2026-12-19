@@ -54,6 +54,9 @@ export class EngineCore {
     this.onTelemetry = options.onTelemetry ?? null;
     this.onContextEvent = options.onContextEvent ?? null;
     this.onPauseStateChange = options.onPauseStateChange ?? null;
+    this.onInventoryToggleRequest = options.onInventoryToggleRequest ?? null;
+    this.onProgressionChange = options.onProgressionChange ?? null;
+    this.skipAutoLoad = Boolean(options.skipAutoLoad);
 
     this.capabilities = null;
     this.gpuTier = GPU_BUDGET_TIERS.RTX_3050_4GB;
@@ -269,7 +272,10 @@ export class EngineCore {
       physicsFactory: this.physicsFactory,
       heroController: this.heroController,
       destructionSystem: this.destructionSystem,
-      onPauseStateChange: (paused) => this.onPauseStateChange?.(paused)
+      skipAutoLoad: this.skipAutoLoad,
+      onPauseStateChange: (paused) => this.onPauseStateChange?.(paused),
+      onInventoryToggleRequest: () => this.onInventoryToggleRequest?.(),
+      onProgressionChange: () => this.onProgressionChange?.()
     });
 
     if (this.rendererAdapter.backend === 'webgpu') {

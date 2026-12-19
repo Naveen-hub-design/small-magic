@@ -8,12 +8,28 @@ import { TargetingSystem } from '../engine/combat/TargetingSystem.js';
 import { CombatController } from '../engine/combat/CombatController.js';
 import { EnemyBase } from '../engine/enemies/EnemyBase.js';
 import { EnemyController } from '../engine/enemies/EnemyController.js';
+import { InteractionManager } from '../engine/interaction/InteractionManager.js';
+import {
+  AncientShrineInteractable,
+  CheckpointShrineInteractable,
+  CollectibleCrystalInteractable,
+  LockedDoorInteractable,
+  RuneSwitchInteractable,
+  WoodenChestInteractable
+} from '../engine/interaction/Interactables.js';
+import { ExplorationManager } from '../engine/exploration/ExplorationManager.js';
+import { InventoryManager } from '../engine/inventory/InventoryManager.js';
+import { QuestManager } from '../engine/quests/QuestManager.js';
+import { CheckpointManager } from '../engine/persistence/CheckpointManager.js';
+import { SaveManager } from '../engine/persistence/SaveManager.js';
+import { CURRENT_SAVE_VERSION } from '../engine/persistence/SaveSchema.js';
 import { sampleWalkableHeight } from './BenchmarkSanctumScene.js';
 
 /**
  * Playable Third-Person Action Fantasy Gameplay Mode inside Arcane Meadow Sanctum.
- * Connects Kaelen, Arcane Warden Staff, Rapier 3D PhysicsWorld, ThirdPersonCamera,
- * InputManager, 3-stage Light + Heavy + Spell Staff Combat, and the Construct Sentinel enemy.
+ * Coordinates Kaelen, Arcane Warden Staff, Rapier 3D PhysicsWorld, ThirdPersonCamera,
+ * InputManager, Staff Combat, Construct Sentinel AI, and Milestone 5 World Interaction,
+ * Exploration, Quests, Inventory, Checkpoints, and Save/Load Progression.
  */
 export class GameplayScene {
   /**
@@ -25,7 +41,11 @@ export class GameplayScene {
    *   physicsFactory: import('../engine/physics/PhysicsBodyFactory.js').PhysicsBodyFactory,
    *   heroController: import('../engine/character/CharacterController.js').CharacterController,
    *   destructionSystem: import('../engine/physics/DestructionSystem.js').DestructionSystem,
+   *   storageAdapter?: any,
+   *   skipAutoLoad?: boolean,
    *   onPauseStateChange?: (paused: boolean) => void,
+   *   onInventoryToggleRequest?: () => void,
+   *   onProgressionChange?: () => void,
    *   onCombatLog?: (event: any) => void
    * }} deps
    */
@@ -37,11 +57,17 @@ export class GameplayScene {
     this.physicsFactory = deps.physicsFactory;
     this.hero = deps.heroController;
     this.destruction = deps.destructionSystem;
+    this.skipAutoLoad = Boolean(deps.skipAutoLoad);
+
     this.onPauseStateChange = deps.onPauseStateChange ?? null;
+    this.onInventoryToggleRequest = deps.onInventoryToggleRequest ?? null;
+    this.onProgressionChange = deps.onProgressionChange ?? null;
     this.onCombatLog = deps.onCombatLog ?? null;
 
     this.active = false;
     this.paused = false;
+    this._initialSaveAttempted = false;
+    this._defeatRespawnTimer = -1;
 
     this.playerSpawn = new THREE.Vector3(-1.8, sampleWalkableHeight(-1.8, 10.2), 10.2);
     this.enemySpawn = new THREE.Vector3(2.0, sampleWalkableHeight(2.0, 3.6), 3.6);
@@ -115,10 +141,54 @@ export class GameplayScene {
     this.damageSystem.registerReceiver(this.enemy.id, this.enemy.damageReceiver);
     this.targeting.registerTarget(this.enemy);
 
-    // Training Encounter Reset Shrine beacon mesh (visible in Gameplay mode)
-    this.shrineGroup = this._buildEncounterShrine();
-    this.shrineGroup.visible = false;
-    this.scene.add(this.shrineGroup);
+    // Milestone 5 Subsystems: Inventory, Exploration, Quests, Interactions, Checkpoints, SaveManager
+    this.inventory = new InventoryManager({
+      capacity: 12,
+      onChange: () => this.onProgressionChange?.()
+    });
+
+    this.questManager = new QuestManager({
+      inventory: this.inventory,
+      getRewardContext: () => ({
+        hero: this.hero,
+        inventory: this.inventory
+      })
+    });
+
+    this.exploration = new ExplorationManager({
+      onDiscover: (notice) => this._onLocationDiscovered(notice)
+    });
+
+    this.checkpointManager = new CheckpointManager({
+      defaultSpawn: {
+        position: [this.playerSpawn.x, this.playerSpawn.y, this.playerSpawn.z],
+        yaw: Math.atan2(this.enemySpawn.x - this.playerSpawn.x, this.enemySpawn.z - this.playerSpawn.z)
+      },
+      sampleSafeY: sampleWalkableHeight,
+      onCheckpointActivated: (cp) => {
+        this._showToast(
+          cp.isNew ? `Checkpoint Discovered: ${cp.name}` : `Checkpoint Activated: ${cp.name}`,
+          'Health restored & progress saved',
+          2.6
+        );
+      }
+    });
+
+    this.saveManager = new SaveManager({
+      adapter: deps.storageAdapter
+    });
+
+    this.interaction = new InteractionManager({
+      physicsWorld: this.physicsWorld
+    });
+
+    this.worldInteractablesGroup = new THREE.Group();
+    this.worldInteractablesGroup.name = 'M5WorldInteractables';
+    this.worldInteractablesGroup.visible = false;
+    this.scene.add(this.worldInteractablesGroup);
+
+    this._interactables = {};
+    this._setupM5WorldSystems();
 
     this.input = new InputManager({
       targetElement: this.canvas,
@@ -138,46 +208,268 @@ export class GameplayScene {
     }
 
     this._lastFrameInput = { forward: 0, right: 0, sprint: false, walkOnly: false };
+    this._camFwdTmp = new THREE.Vector3();
+
     this._unsubCombat = this.combatEvents.on('*', (evt) => {
+      if (evt.type === 'enemy_died') {
+        this._onEnemyDefeated(evt.enemyId);
+      }
       this.onCombatLog?.(evt);
     });
+
+    this._unsubInteract = this.interaction.events.on('*', (evt) => {
+      if (evt.type === 'interacted') {
+        this.questManager.notifyInteraction(evt.interactableId);
+        this.onProgressionChange?.();
+      }
+    });
+
+    this._unsubQuest = this.questManager.events.on('*', (evt) => {
+      if (evt.type === 'objective_completed' || evt.type === 'quest_completed') {
+        const latest = this.questManager.consumeLatestNotification();
+        if (latest) {
+          this._showToast(latest.title, latest.subtitle, evt.type === 'quest_completed' ? 3.5 : 2.6);
+        }
+        this.onProgressionChange?.();
+      }
+    });
+
     this._hudBannerNotice = '';
     this._noticeTimer = 0;
+    this._toast = null;
+    this._toastTimer = 0;
 
-    // Start enemy inactive until Gameplay mode is entered cleanly
+    // Start enemy & world interactables inactive until Gameplay mode is entered
     this.enemy.root.visible = false;
     this.enemy.physicsController?.setEnabled(false);
+    this._setWorldInteractablePhysicsEnabled(false);
   }
 
-  _buildEncounterShrine() {
-    const g = new THREE.Group();
-    g.name = 'TrainingEncounterShrine';
-    g.position.copy(this.shrinePos);
+  _setupM5WorldSystems() {
+    const placeY = (x, z) => sampleWalkableHeight(x, z);
+    const pf = this.physicsFactory;
 
-    const stone = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.45, 0.58, 0.9, 6),
-      new THREE.MeshStandardMaterial({ color: '#6b7582', roughness: 0.8 })
+    // 1. Sanctuary Checkpoint Shrine (at -4.4, y, 8.8)
+    const checkpointShrine = new CheckpointShrineInteractable({
+      id: 'shrine_checkpoint_sanctum',
+      label: 'Sanctuary Checkpoint Shrine',
+      position: [this.shrinePos.x, this.shrinePos.y, this.shrinePos.z],
+      interactionRadius: 3.6,
+      facingCosThreshold: -0.25,
+      spawnOffset: [2.2, 0.08, 1.2],
+      spawnYaw: Math.atan2(this.enemySpawn.x - this.playerSpawn.x, this.enemySpawn.z - this.playerSpawn.z),
+      physicsFactory: pf,
+      onActivateCheckpoint: (cpData) => {
+        this.checkpointManager.activateCheckpoint(cpData);
+        this.saveProgress('checkpoint');
+      }
+    });
+    this.worldInteractablesGroup.add(checkpointShrine.root);
+    this.interaction.register(checkpointShrine);
+    this._interactables.checkpointShrine = checkpointShrine;
+
+    // 2. Ancient Lore Shrine near Western Sanctum Brazier (-5.2, y, 1.2)
+    const ancientShrine = new AncientShrineInteractable({
+      id: 'shrine_ancient_plaza',
+      label: 'Ancient Sanctum Shrine',
+      position: [-5.2, placeY(-5.2, 1.2), 1.2],
+      interactionRadius: 3.3,
+      physicsFactory: pf
+    });
+    this.worldInteractablesGroup.add(ancientShrine.root);
+    this.interaction.register(ancientShrine);
+    this._interactables.ancientShrine = ancientShrine;
+
+    // 3. Wooden Supply Chest near Wizard Cottage Walkway (-11.2, y, 6.4)
+    const supplyChest = new WoodenChestInteractable({
+      id: 'chest_cottage_cache',
+      label: 'Cottage Warden Supply Chest',
+      position: [-11.2, placeY(-11.2, 6.4), 6.4],
+      yaw: 0.6,
+      interactionRadius: 3.2,
+      physicsFactory: pf,
+      loot: [
+        { itemId: 'sunpetal_potion', quantity: 2 },
+        { itemId: 'sanctum_sigil_key', quantity: 1 }
+      ]
+    });
+    this.worldInteractablesGroup.add(supplyChest.root);
+    this.interaction.register(supplyChest);
+    this._interactables.supplyChest = supplyChest;
+
+    // 4. Collectible Astral Crystal 1 on Sanctum-to-Bridge path (8.2, y, 2.8)
+    const plazaCrystal = new CollectibleCrystalInteractable({
+      id: 'crystal_astral_plaza',
+      label: 'Astral Crystal Shard',
+      position: [8.2, placeY(8.2, 2.8), 2.8],
+      interactionRadius: 3.0,
+      itemId: 'astral_shard',
+      quantity: 1,
+      colorHex: '#52efff',
+      physicsFactory: pf,
+      onCollected: (c) => {
+        this.exploration.markCollectibleCollected(c.id);
+        this.questManager.notifyItemCollected(c.itemId, c.quantity);
+        this._showToast('Collected: Astral Crystal Shard', 'Added to Warden Satchel', 2.4);
+      }
+    });
+    this.worldInteractablesGroup.add(plazaCrystal.root);
+    this.interaction.register(plazaCrystal);
+    this.exploration.registerCollectibleId(plazaCrystal.id);
+    this._interactables.plazaCrystal = plazaCrystal;
+
+    // 5. Locked Waystone Passage Door across Eastern Arcane Waystone Arch (25.0, y, 4.5)
+    const lockedDoor = new LockedDoorInteractable({
+      id: 'door_eastern_waystone',
+      label: 'Eastern Waystone Barrier',
+      position: [25.0, placeY(25.0, 4.5), 4.5],
+      yaw: Math.PI * 0.5,
+      interactionRadius: 3.5,
+      requiredItemId: 'sanctum_sigil_key',
+      locked: true,
+      lockReason: 'Sealed — Energize Bridge Rune Switch (or use Sigil Key)',
+      physicsFactory: pf,
+      onDoorOpened: () => {
+        this._showToast('Waystone Passage Unsealed', 'The Eastern Vault lies ahead', 2.8);
+      }
+    });
+    this.worldInteractablesGroup.add(lockedDoor.root);
+    this.interaction.register(lockedDoor);
+    this._interactables.lockedDoor = lockedDoor;
+
+    // 6. Bridge Rune Switch at East Bridge Approach (21.2, y, 2.2)
+    const runeSwitch = new RuneSwitchInteractable({
+      id: 'switch_bridge_rune',
+      label: 'Bridge Waystone Rune Switch',
+      position: [21.2, placeY(21.2, 2.2), 2.2],
+      interactionRadius: 3.3,
+      linkedTargetIds: ['door_eastern_waystone'],
+      physicsFactory: pf,
+      onActivateSwitch: () => {
+        lockedDoor.setSwitchPowered(true);
+        this._showToast('Rune Switch Energized', 'Waystone Barrier seal weakened', 2.4);
+      }
+    });
+    this.worldInteractablesGroup.add(runeSwitch.root);
+    this.interaction.register(runeSwitch);
+    this._interactables.runeSwitch = runeSwitch;
+
+    // 7. Sealed Vault Collectible Crystal behind the Locked Waystone Door (27.8, y, 4.5)
+    const vaultCrystal = new CollectibleCrystalInteractable({
+      id: 'crystal_eastern_vault',
+      label: 'Eastern Vault Astral Relic',
+      position: [27.8, placeY(27.8, 4.5), 4.5],
+      interactionRadius: 3.0,
+      itemId: 'astral_shard',
+      quantity: 1,
+      colorHex: '#ffd166',
+      physicsFactory: pf,
+      onCollected: (c) => {
+        this.exploration.markCollectibleCollected(c.id);
+        this.questManager.notifyItemCollected(c.itemId, c.quantity);
+        this._showToast('Collected: Eastern Vault Relic', 'Vault crystal secured', 2.4);
+      }
+    });
+    this.worldInteractablesGroup.add(vaultCrystal.root);
+    this.interaction.register(vaultCrystal);
+    this.exploration.registerCollectibleId(vaultCrystal.id);
+    this._interactables.vaultCrystal = vaultCrystal;
+
+    // 8. Hidden Pond Alcove Collectible (11.8, y, -16.8)
+    const pondCrystal = new CollectibleCrystalInteractable({
+      id: 'crystal_pond_alcove',
+      label: 'Whispering Pond Charm',
+      position: [11.8, placeY(11.8, -16.8), -16.8],
+      interactionRadius: 3.0,
+      itemId: 'ironwood_charm',
+      quantity: 1,
+      colorHex: '#7bf59b',
+      physicsFactory: pf,
+      onCollected: (c) => {
+        this.exploration.markCollectibleCollected(c.id);
+        this._showToast('Found Secret Charm', 'Ironwood Vitality Charm added', 2.4);
+      }
+    });
+    this.worldInteractablesGroup.add(pondCrystal.root);
+    this.interaction.register(pondCrystal);
+    this.exploration.registerCollectibleId(pondCrystal.id);
+    this._interactables.pondCrystal = pondCrystal;
+
+    // Exploration Discovery Zones across the Sanctum
+    this.exploration.registerLocation({
+      id: 'loc_first_shrine',
+      name: 'Sanctum Outer Shrine',
+      description: 'The luminous Sanctuary threshold where Wardens attune their spirit.',
+      center: [-4.4, placeY(-4.4, 7.4), 7.4],
+      radius: 3.4,
+      hidden: false,
+      category: 'shrine'
+    });
+    this.exploration.registerLocation({
+      id: 'loc_cottage_hamlet',
+      name: "Wizard's Hamlet Cottage",
+      description: 'A timbered Sanctum retreat guarding spare Warden provisions.',
+      center: [-11.5, placeY(-11.5, 7.5), 7.5],
+      radius: 4.6,
+      hidden: false,
+      category: 'landmark'
+    });
+    this.exploration.registerLocation({
+      id: 'loc_stone_bridge',
+      name: 'Arched Brook Bridge',
+      description: 'Granite archway spanning the sparkling outflow stream.',
+      center: [15.8, placeY(15.8, 4.2), 4.2],
+      radius: 4.2,
+      hidden: false,
+      category: 'landmark'
+    });
+    this.exploration.registerLocation({
+      id: 'loc_eastern_vault',
+      name: 'Eastern Waystone Vault',
+      description: 'Ancient stone precinct sealed behind the runic barrier.',
+      center: [27.8, placeY(27.8, 4.5), 4.5],
+      radius: 3.8,
+      hidden: false,
+      category: 'shrine'
+    });
+    this.exploration.registerLocation({
+      id: 'loc_pond_alcove',
+      name: 'Whispering Pond Alcove',
+      description: 'A quiet mossy grotto overlooking the Arcane Pond.',
+      center: [11.8, placeY(11.8, -16.8), -16.8],
+      radius: 4.2,
+      hidden: true,
+      category: 'secret'
+    });
+
+    this.questManager.activateQuest('sanctum_awakening', { silent: true });
+  }
+
+  _setWorldInteractablePhysicsEnabled(enabled) {
+    for (const item of this.interaction.registry.getAll()) {
+      if (!item.collider) continue;
+      if (item.category === 'door') {
+        item.collider.setEnabled(enabled && !item.isOpen);
+      } else if (item.category === 'collectible') {
+        item.collider.setEnabled(enabled && !(item.activated || item.interactedCount > 0));
+      } else {
+        item.collider.setEnabled(enabled);
+      }
+    }
+  }
+
+  _onLocationDiscovered(notice) {
+    this.questManager.notifyDiscovery(notice.id);
+    this._showToast(
+      notice.hidden ? `Secret Discovered: ${notice.name}` : `Area Discovered: ${notice.name}`,
+      notice.description,
+      2.8
     );
-    stone.position.y = 0.45;
-    stone.castShadow = true;
-    stone.receiveShadow = true;
-    g.add(stone);
+    this.onProgressionChange?.();
+  }
 
-    const crystal = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.24, 0),
-      new THREE.MeshStandardMaterial({
-        color: '#46f5a8',
-        emissive: '#14d482',
-        emissiveIntensity: 1.8,
-        roughness: 0.2
-      })
-    );
-    crystal.position.y = 1.28;
-    crystal.scale.set(0.8, 1.4, 0.8);
-    g.add(crystal);
-    this._shrineCrystal = crystal;
-
-    return g;
+  _onEnemyDefeated(enemyId) {
+    this.questManager.notifyEnemyDefeated(enemyId);
   }
 
   _onEnemyHit(info) {
@@ -196,25 +488,42 @@ export class GameplayScene {
     this._noticeTimer = duration;
   }
 
+  _showToast(title, subtitle = '', duration = 2.6) {
+    this._toast = { title, subtitle };
+    this._toastTimer = duration;
+    this.onProgressionChange?.();
+  }
+
   activate() {
     this.active = true;
     this.paused = false;
     this.input.setEnabled(true);
     this.input.setPaused(false);
-    this.shrineGroup.visible = true;
+    this.worldInteractablesGroup.visible = true;
     this.enemy.root.visible = true;
+    this._setWorldInteractablePhysicsEnabled(true);
 
-    this.restartEncounter();
-    this._showNotice('Playable Mode Active · Defeat the Sanctum Construct Sentinel!', 3.2);
+    // Attempt auto-load only on initial boot when valid save data exists
+    if (!this._initialSaveAttempted && !this.skipAutoLoad && this.saveManager.hasValidSave()) {
+      this._initialSaveAttempted = true;
+      const loaded = this.loadProgress();
+      if (loaded.ok) {
+        return;
+      }
+    }
+    this._initialSaveAttempted = true;
+    this.restartEncounter({ preserveProgression: true });
+    this._showNotice('Explore the Sanctum, attune shrines & defeat the Sentinel!', 3.2);
   }
 
   deactivate() {
     this.active = false;
     this.paused = false;
     this.input.setEnabled(false);
-    this.shrineGroup.visible = false;
+    this.worldInteractablesGroup.visible = false;
     this.enemy.root.visible = false;
     this.enemy.physicsController?.setEnabled(false);
+    this._setWorldInteractablePhysicsEnabled(false);
     this.hero.setPhysicsEnabled(false);
     this.targeting.clearLock();
     this.enemy.setTargetLocked(false);
@@ -231,8 +540,182 @@ export class GameplayScene {
     this.setPaused(!this.paused);
   }
 
-  restartEncounter() {
+  useInventoryItem(itemId) {
+    const res = this.inventory.useItem(itemId, { hero: this.hero });
+    if (res.used) {
+      this._showNotice(res.message, 1.8);
+      this.onProgressionChange?.();
+    } else if (res.reason === 'already_full_health') {
+      this._showNotice('Health is already full', 1.5);
+    }
+    return res;
+  }
+
+  respawnAtCheckpoint() {
     this.paused = false;
+    this.input.setPaused(false);
+    this._defeatRespawnTimer = -1;
+    if (!this.hero.physicsController && this.physicsWorld?.initialized) {
+      this.hero.attachPhysics(this.physicsWorld, this.physicsFactory);
+    }
+    const spawn = this.checkpointManager.respawnHero(this.hero, 1.0);
+    this.combatController.interrupt('respawn');
+    this.thirdPersonCamera.resetAroundTarget(this.hero.position, (spawn?.yaw ?? 0) - Math.PI, 0.22);
+    this._showNotice(
+      spawn?.checkpointId ? 'Respawned at Sanctuary Checkpoint' : 'Returned to Sanctum Spawn',
+      2.0
+    );
+    this.onPauseStateChange?.(false);
+  }
+
+  buildSavePayload() {
+    return {
+      version: CURRENT_SAVE_VERSION,
+      savedAt: new Date().toISOString(),
+      sceneId: 'arcane_meadow_sanctum',
+      player: {
+        position: [
+          Number(this.hero.position.x.toFixed(3)),
+          Number(this.hero.position.y.toFixed(3)),
+          Number(this.hero.position.z.toFixed(3))
+        ],
+        yaw: Number(this.hero.yaw.toFixed(4)),
+        hp: this.hero.health.currentHp,
+        maxHp: this.hero.health.maxHp
+      },
+      checkpoint: this.checkpointManager.exportState(),
+      inventory: this.inventory.exportState(),
+      quests: this.questManager.exportState(),
+      exploration: this.exploration.exportState(),
+      worldFlags: {
+        interactables: this.interaction.exportStates(),
+        enemyDefeated: !this.enemy.isAlive()
+      }
+    };
+  }
+
+  saveProgress(reason = 'manual') {
+    const payload = this.buildSavePayload();
+    const res = this.saveManager.save(payload);
+    if (res.ok) {
+      const msg = reason === 'checkpoint' ? 'Checkpoint Saved' : 'Progress Saved';
+      this._showNotice(msg, 1.8);
+      if (reason !== 'checkpoint') {
+        this._showToast('Game Saved', 'Progress written safely to persistent storage', 2.2);
+      }
+    } else {
+      this._showNotice(`Save Failed: ${res.reason}`, 2.4);
+    }
+    this.onProgressionChange?.();
+    return res;
+  }
+
+  loadProgress() {
+    const loaded = this.saveManager.load();
+    if (!loaded.ok || !loaded.data) {
+      if (loaded.corrupted) {
+        this._showToast('Corrupted Save Ignored', 'Starting cleanly without invalid save data', 2.8);
+      }
+      return loaded;
+    }
+
+    const data = loaded.data;
+    if (!this.hero.physicsController && this.physicsWorld?.initialized) {
+      this.hero.attachPhysics(this.physicsWorld, this.physicsFactory);
+    }
+    this.hero.setPhysicsEnabled(true);
+    this.hero.setRootMotionMode('extractDelta');
+    this.combatController.interrupt('load');
+
+    // Restore checkpoint, inventory, exploration, interactables, quests
+    this.checkpointManager.importState(data.checkpoint);
+    this.inventory.importState(data.inventory);
+    this.exploration.importState(data.exploration);
+    this.interaction.importStates(data.worldFlags?.interactables);
+    this.questManager.importState(data.quests);
+
+    // Sync locked gate power linkage safely
+    if (this._interactables.runeSwitch?.activated && this._interactables.lockedDoor && !this._interactables.lockedDoor.isOpen) {
+      this._interactables.lockedDoor.setSwitchPowered(true);
+    }
+    this._setWorldInteractablePhysicsEnabled(this.active);
+
+    // Restore player position safely grounded above floor
+    const pPos = data.player.position;
+    const safeY = Math.max(pPos[1], sampleWalkableHeight(pPos[0], pPos[2]));
+    const hpRatio = data.player.hp > 0 ? data.player.hp / Math.max(1, data.player.maxHp) : 1.0;
+    this.hero.resetHealth(hpRatio);
+    this.hero.setPosition(pPos[0], safeY, pPos[2], data.player.yaw ?? 0);
+
+    // Restore Sentinel defeated vs active encounter state
+    if (data.worldFlags?.enemyDefeated) {
+      this.enemy.health.currentHp = 0;
+      this.enemy.health.alive = false;
+      this.enemy.physicsController?.setEnabled(false);
+      this.enemyController.stateMachine.transition('DEATH', { force: true });
+      this.enemy.root.visible = true;
+    } else {
+      this.enemy.root.visible = true;
+      this.enemyController.reset(this.enemySpawn);
+      this.enemy.yaw = Math.atan2(
+        this.playerSpawn.x - this.enemySpawn.x,
+        this.playerSpawn.z - this.enemySpawn.z
+      );
+    }
+
+    this.targeting.clearLock();
+    this.enemy.setTargetLocked(false);
+    this.thirdPersonCamera.resetAroundTarget(this.hero.position, (data.player.yaw ?? 0) - Math.PI, 0.22);
+
+    if (loaded.recoveredFromBackup) {
+      this._showToast('Recovered Valid Backup Save', loaded.migratedFrom ? `Migrated v${loaded.migratedFrom}` : 'Primary save repaired', 3.0);
+    } else {
+      this._showToast(
+        loaded.migratedFrom ? `Migrated Save (v${loaded.migratedFrom} → v${CURRENT_SAVE_VERSION})` : 'Saved Progress Loaded',
+        'Sanctum state restored',
+        2.5
+      );
+    }
+    this.onProgressionChange?.();
+    return loaded;
+  }
+
+  resetAllProgression() {
+    this.saveManager.clearSave();
+    this.inventory.clear();
+    this.exploration.reset();
+    this.checkpointManager.reset();
+    this.questManager.reset('sanctum_awakening');
+
+    // Reset all world interactables back to initial defaults
+    for (const item of this.interaction.registry.getAll()) {
+      item.enabled = true;
+      item.activated = false;
+      item.interactedCount = 0;
+      item._cooldownRemaining = 0;
+      if (item.category === 'door') {
+        item.locked = true;
+        item.switchPowered = false;
+        item.isOpen = false;
+        item.importState({ enabled: true, locked: true, activated: false, interactedCount: 0, switchPowered: false, isOpen: false });
+      } else if (item.category === 'chest') {
+        item.importState({ enabled: true, locked: false, activated: false, interactedCount: 0 });
+      } else if (item.category === 'switch') {
+        item.importState({ enabled: true, locked: false, activated: false, interactedCount: 0 });
+      } else if (item.category === 'collectible') {
+        item.importState({ enabled: true, locked: false, activated: false, interactedCount: 0 });
+      }
+    }
+    this._setWorldInteractablePhysicsEnabled(this.active);
+    this.restartEncounter({ preserveProgression: false });
+    this._showToast('New Sanctum Journey Started', 'All quests, collectibles, and gates reset', 2.4);
+    this.onProgressionChange?.();
+  }
+
+  restartEncounter(options = {}) {
+    const _preserve = options.preserveProgression !== false;
+    this.paused = false;
+    this._defeatRespawnTimer = -1;
     this.input.setPaused(false);
 
     // Ensure hero has authoritative Rapier capsule attached
@@ -260,12 +743,27 @@ export class GameplayScene {
     this.targeting.clearLock();
     this.enemy.setTargetLocked(false);
     this.thirdPersonCamera.resetAroundTarget(this.hero.position, spawnFaceYaw - Math.PI, 0.22);
-    this._showNotice('Training Encounter Reset', 1.8);
+    this._showNotice(_preserve ? 'Training Encounter Reset' : 'Sanctum Encounter Reset', 1.8);
     this.onPauseStateChange?.(false);
   }
 
   _handleActionPressed(action) {
-    if (!this.active || this.paused) return;
+    if (!this.active) return;
+
+    if (action === 'inventoryToggle') {
+      this.onInventoryToggleRequest?.();
+      return;
+    }
+    if (action === 'quickSave') {
+      this.saveProgress('manual');
+      return;
+    }
+    if (action === 'quickLoad') {
+      this.loadProgress();
+      return;
+    }
+
+    if (this.paused) return;
 
     if (action === 'jump') {
       this.hero.triggerJump();
@@ -290,15 +788,38 @@ export class GameplayScene {
       this.enemy.setTargetLocked(target === this.enemy);
       if (target) this._showNotice(`Target Locked: ${target.name}`, 1.2);
     } else if (action === 'interact') {
-      const distShrine = this.hero.position.distanceTo(this.shrinePos);
-      if (distShrine < 4.0 || !this.enemy.isAlive() || !this.hero.isAlive()) {
-        this.restartEncounter();
-      } else {
-        // Trigger local healing pulse when away from shrine or fracture nearby prop
-        const healed = this.hero.health.heal(35);
-        if (healed > 0) this._showNotice(`Restored +${healed} HP`, 1.4);
-      }
+      this._triggerWorldInteraction();
     }
+  }
+
+  _triggerWorldInteraction() {
+    this.camera.getWorldDirection(this._camFwdTmp);
+    const res = this.interaction.triggerInteract({
+      playerPos: this.hero.position,
+      playerYaw: this.hero.yaw,
+      cameraForward: this._camFwdTmp,
+      excludeCollider: this.hero.physicsController?.collider ?? null,
+      hero: this.hero,
+      inventory: this.inventory,
+      questManager: this.questManager,
+      checkpointManager: this.checkpointManager
+    });
+
+    if (res.success && res.message) {
+      this._showNotice(res.message, 2.2);
+      return res;
+    }
+    if (!res.success && res.locked) {
+      this._showNotice(res.reason || 'Locked', 2.0);
+      return res;
+    }
+
+    // Fallback: if defeated/low near no prompt or consumable shortcut isn't aimed, allow checkpoint respawn if dead
+    if (!this.hero.isAlive()) {
+      this.respawnAtCheckpoint();
+      return { success: true, fallback: 'respawn' };
+    }
+    return res;
   }
 
   /**
@@ -317,7 +838,7 @@ export class GameplayScene {
 
   /**
    * Per-frame gameplay update: samples input, processes buffered actions, updates combat,
-   * enemy AI, animation mixer blending, camera collision sweep, and HUD notice timers.
+   * enemy AI, animation mixer blending, camera collision sweep, interactions, and exploration.
    */
   update(frameDt) {
     if (!this.active || this.paused) return;
@@ -330,6 +851,18 @@ export class GameplayScene {
       sprint: sampled.sprint,
       walkOnly: sampled.walkOnly
     };
+
+    if (!this.hero.isAlive()) {
+      if (this._defeatRespawnTimer < 0) {
+        this._defeatRespawnTimer = 2.0;
+        this._showToast('Kaelen Defeated', 'Restoring at Sanctuary Checkpoint...', 2.2);
+      } else {
+        this._defeatRespawnTimer -= dt;
+        if (this._defeatRespawnTimer <= 0) {
+          this.respawnAtCheckpoint();
+        }
+      }
+    }
 
     // Consume buffered jump / attack inputs cleanly as recovery opens
     if (this.input.consumeBufferedAction('jump') && this.hero.grounded) {
@@ -374,15 +907,43 @@ export class GameplayScene {
       excludeCollider: this.hero.physicsController?.collider
     });
 
-    if (this._shrineCrystal) {
-      this._shrineCrystal.rotation.y += dt * 1.4;
-      this._shrineCrystal.position.y = 1.28 + Math.sin(performance.now() * 0.003) * 0.08;
-    }
+    // Milestone 5: World Interactions & Exploration triggers
+    this.camera.getWorldDirection(this._camFwdTmp);
+    this.interaction.update(dt, {
+      playerPos: this.hero.position,
+      playerYaw: this.hero.yaw,
+      cameraForward: this._camFwdTmp,
+      excludeCollider: this.hero.physicsController?.collider ?? null,
+      hero: this.hero,
+      inventory: this.inventory
+    });
+    this.exploration.update(this.hero.position);
 
     if (this._noticeTimer > 0) {
       this._noticeTimer = Math.max(0, this._noticeTimer - dt);
       if (this._noticeTimer <= 0) this._hudBannerNotice = '';
     }
+    if (this._toastTimer > 0) {
+      this._toastTimer = Math.max(0, this._toastTimer - dt);
+      if (this._toastTimer <= 0) this._toast = null;
+    }
+  }
+
+  getProgressionDiagnostics() {
+    const activeCp = this.checkpointManager.getActiveCheckpoint();
+    return {
+      quest: this.questManager.getActiveQuestView(),
+      exploration: this.exploration.getProgress(),
+      inventory: this.inventory.getSnapshot(),
+      interaction: this.interaction.getDiagnostics(),
+      checkpoint: {
+        activeId: activeCp?.id ?? null,
+        activeName: activeCp?.name ?? 'Sanctum Spawn',
+        unlockedCount: this.checkpointManager.unlocked.size
+      },
+      saveStatus: { ...this.saveManager.lastStatus, hasValidSave: this.saveManager.hasValidSave() },
+      toast: this._toast
+    };
   }
 
   getDiagnostics() {
@@ -409,7 +970,8 @@ export class GameplayScene {
         desiredDistance: Number(this.thirdPersonCamera.desiredDistance.toFixed(2)),
         yaw: Number(this.thirdPersonCamera.yaw.toFixed(2)),
         pitch: Number(this.thirdPersonCamera.pitch.toFixed(2))
-      }
+      },
+      progression: this.getProgressionDiagnostics()
     };
   }
 
@@ -418,15 +980,15 @@ export class GameplayScene {
       window.removeEventListener('keyup', this._onKeyUp);
     }
     this._unsubCombat?.();
+    this._unsubInteract?.();
+    this._unsubQuest?.();
+    this.interaction.dispose();
+    this.exploration.dispose();
+    this.questManager.dispose();
+    this.inventory.dispose();
     this.input.dispose();
     this.combatController.dispose();
     this.enemy.dispose();
-    this.shrineGroup.parent?.remove(this.shrineGroup);
-    this.shrineGroup.traverse((o) => {
-      if (o.isMesh) {
-        o.geometry?.dispose?.();
-        o.material?.dispose?.();
-      }
-    });
+    this.worldInteractablesGroup.parent?.remove(this.worldInteractablesGroup);
   }
 }

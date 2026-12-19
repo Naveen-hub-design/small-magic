@@ -16,6 +16,9 @@ export const DEFAULT_INPUT_BINDINGS = Object.freeze({
   heavyAttack: ['MouseRight', 'KeyK'],
   spellCast: ['KeyQ'],
   interact: ['KeyE'],
+  inventoryToggle: ['KeyI', 'KeyB'],
+  quickSave: ['F5'],
+  quickLoad: ['F9'],
   lockTarget: ['Tab', 'MouseMiddle'],
   pause: ['Escape']
 });
@@ -172,8 +175,12 @@ export class InputManager {
 
     const actions = this._matchCode(code);
     for (const action of actions) {
-      if (action === 'pause') {
-        this.onPauseToggle?.();
+      if (action === 'pause' || action === 'inventoryToggle' || action === 'quickSave' || action === 'quickLoad') {
+        if (action === 'pause') {
+          this.onPauseToggle?.();
+        } else if (this.enabled) {
+          this.onActionPressed?.(action);
+        }
         continue;
       }
       if (this.paused || !this.enabled) continue;
@@ -204,7 +211,7 @@ export class InputManager {
 
     bind(window, 'keydown', (e) => {
       if (!this.enabled) return;
-      if (e.code === 'Tab' && this.enabled) {
+      if ((e.code === 'Tab' || e.code === 'F5' || e.code === 'F9') && this.enabled) {
         e.preventDefault();
       }
       if (e.repeat) return;
@@ -288,13 +295,15 @@ export class InputManager {
     this._lookDeltaY += rawRY * dtSeconds * 460;
 
     const buttonActionMap = [
-      [0, 'jump'],        // A / Cross
-      [1, 'dodge'],       // B / Circle
-      [2, 'lightAttack'], // X / Square
-      [3, 'heavyAttack'], // Y / Triangle
-      [4, 'lockTarget'],  // LB
-      [5, 'spellCast'],   // RB
-      [9, 'pause']        // Start
+      [0, 'jump'],            // A / Cross
+      [1, 'dodge'],           // B / Circle
+      [2, 'lightAttack'],     // X / Square
+      [3, 'heavyAttack'],     // Y / Triangle
+      [4, 'lockTarget'],      // LB
+      [5, 'spellCast'],       // RB
+      [8, 'inventoryToggle'], // Select / View
+      [9, 'pause'],           // Start
+      [12, 'interact']        // D-Pad Up
     ];
     for (const [btnIdx, action] of buttonActionMap) {
       const isDown = Boolean(pad.buttons[btnIdx]?.pressed);

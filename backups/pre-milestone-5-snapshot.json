@@ -1,0 +1,26 @@
+﻿{
+    "milestone":  "pre-milestone-5",
+    "createdAt":  "2026-12-19T20:38:31.3469260+05:30",
+    "baseCommit":  "474b4c199dd817923b6502cb8afa4411c6bc09a2",
+    "trackedSourceTestDocsCount":  159,
+    "baseTag":  "milestone-4-verified",
+    "nodeVersion":  "v24.14.0",
+    "dependencies":  {
+                         "@dimforge/rapier3d-compat":  "0.21.0",
+                         "three":  "0.187.0"
+                     },
+    "bundleFile":  "backups/pre-milestone-5.bundle",
+    "npmVersion":  "11.9.0",
+    "devDependencies":  {
+                            "@gltf-transform/core":  "4.5.1",
+                            "@gltf-transform/extensions":  "4.5.1",
+                            "@playwright/test":  "1.66.1",
+                            "fast-png":  "8.0.0",
+                            "jsdom":  "29.0.2",
+                            "ktx2-encoder":  "0.6.0",
+                            "meshoptimizer":  "1.3.0",
+                            "playwright":  "1.66.1",
+                            "vite":  "7.3.8",
+                            "vitest":  "4.1.12"
+                        }
+}
