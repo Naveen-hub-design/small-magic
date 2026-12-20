@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "generatedAt": "2026-12-19T13:55:04.891Z",
+  "generatedAt": "2026-12-19T19:25:19.031Z",
   "compression": {
     "geometry": "EXT_meshopt_compression (QUANTIZE)",
     "textures": "KHR_texture_basisu (KTX2 Basis Universal + Zstd)"
@@ -180,6 +180,164 @@
       "license": {
         "spdx": "CC0-1.0",
         "origin": "Original Magic Game Engine Asset",
+        "author": "Magic Game Engine Production Pipeline"
+      }
+    },
+    {
+      "id": "boss_astral_warden",
+      "category": "hero",
+      "sourcePath": "assets/source/hero/boss_astral_warden.glb",
+      "blendSourcePath": "assets/source/hero/boss_astral_warden.blend",
+      "compressedPath": "public/assets/compressed/hero/boss_astral_warden.glb",
+      "runtimeUrl": "./assets/compressed/hero/boss_astral_warden.glb",
+      "ktx2Textures": [
+        "public/assets/textures/boss_astral_warden_emissive.ktx2",
+        "public/assets/textures/boss_astral_warden_normal.ktx2",
+        "public/assets/textures/boss_astral_warden_albedo.ktx2",
+        "public/assets/textures/boss_astral_warden_orm.ktx2"
+      ],
+      "sourceBytes": 760736,
+      "compressedBytes": 898052,
+      "compressionRatio": 1.181,
+      "bounds": {
+        "min": [
+          -0.965,
+          -0.01,
+          -1.38
+        ],
+        "max": [
+          0.961,
+          2.955,
+          2.096
+        ]
+      },
+      "lods": [
+        {
+          "level": 0,
+          "name": "Boss_AstralWarden_LOD0",
+          "triangles": 1456
+        },
+        {
+          "level": 1,
+          "name": "Boss_AstralWarden_LOD1",
+          "triangles": 814
+        },
+        {
+          "level": 2,
+          "name": "Boss_AstralWarden_LOD2",
+          "triangles": 406
+        }
+      ],
+      "textures": [
+        {
+          "name": "boss_astral_warden_emissive",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "boss_astral_warden_normal",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "boss_astral_warden_albedo",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "boss_astral_warden_orm",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        }
+      ],
+      "skeleton": {
+        "isRigged": true,
+        "skinCount": 1,
+        "jointCount": 12,
+        "sockets": []
+      },
+      "morphTargetCount": 0,
+      "animations": [
+        {
+          "name": "Attack_Combo",
+          "duration": 0.917,
+          "channels": 36
+        },
+        {
+          "name": "Attack_Heavy",
+          "duration": 0.75,
+          "channels": 36
+        },
+        {
+          "name": "Cast_Astral",
+          "duration": 0.75,
+          "channels": 36
+        },
+        {
+          "name": "Death",
+          "duration": 1.167,
+          "channels": 36
+        },
+        {
+          "name": "Idle",
+          "duration": 1,
+          "channels": 36
+        },
+        {
+          "name": "PhaseShift",
+          "duration": 1,
+          "channels": 36
+        },
+        {
+          "name": "Recover",
+          "duration": 0.833,
+          "channels": 36
+        },
+        {
+          "name": "Run",
+          "duration": 0.75,
+          "channels": 36
+        },
+        {
+          "name": "Stagger",
+          "duration": 0.75,
+          "channels": 36
+        },
+        {
+          "name": "Telegraph_Slam",
+          "duration": 0.75,
+          "channels": 36
+        },
+        {
+          "name": "Telegraph_Sweep",
+          "duration": 0.667,
+          "channels": 36
+        },
+        {
+          "name": "Walk",
+          "duration": 1,
+          "channels": 36
+        }
+      ],
+      "license": {
+        "spdx": "CC0-1.0",
+        "origin": "Original Magic Game Engine Blender 5.3.1 Source Asset",
         "author": "Magic Game Engine Production Pipeline"
       }
     },
@@ -803,6 +961,445 @@
       "license": {
         "spdx": "CC0-1.0",
         "origin": "Original Magic Game Engine Asset",
+        "author": "Magic Game Engine Production Pipeline"
+      }
+    },
+    {
+      "id": "enemy_ancient_guardian",
+      "category": "standard",
+      "sourcePath": "assets/source/standard/enemy_ancient_guardian.glb",
+      "blendSourcePath": "assets/source/standard/enemy_ancient_guardian.blend",
+      "compressedPath": "public/assets/compressed/standard/enemy_ancient_guardian.glb",
+      "runtimeUrl": "./assets/compressed/standard/enemy_ancient_guardian.glb",
+      "ktx2Textures": [
+        "public/assets/textures/enemy_guardian_emissive.ktx2",
+        "public/assets/textures/enemy_guardian_normal.ktx2",
+        "public/assets/textures/enemy_guardian_albedo.ktx2",
+        "public/assets/textures/enemy_guardian_orm.ktx2"
+      ],
+      "sourceBytes": 659284,
+      "compressedBytes": 417456,
+      "compressionRatio": 0.633,
+      "bounds": {
+        "min": [
+          -0.92,
+          0,
+          -0.3
+        ],
+        "max": [
+          0.83,
+          2.26,
+          1.16
+        ]
+      },
+      "lods": [
+        {
+          "level": 0,
+          "name": "Enemy_AncientGuardian_LOD0",
+          "triangles": 872
+        },
+        {
+          "level": 1,
+          "name": "Enemy_AncientGuardian_LOD1",
+          "triangles": 488
+        },
+        {
+          "level": 2,
+          "name": "Enemy_AncientGuardian_LOD2",
+          "triangles": 244
+        }
+      ],
+      "textures": [
+        {
+          "name": "enemy_guardian_emissive",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "enemy_guardian_normal",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "enemy_guardian_albedo",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "enemy_guardian_orm",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        }
+      ],
+      "skeleton": {
+        "isRigged": true,
+        "skinCount": 1,
+        "jointCount": 10,
+        "sockets": []
+      },
+      "morphTargetCount": 0,
+      "animations": [
+        {
+          "name": "Attack",
+          "duration": 0.667,
+          "channels": 30
+        },
+        {
+          "name": "Attack_Heavy",
+          "duration": 0.833,
+          "channels": 30
+        },
+        {
+          "name": "Death",
+          "duration": 1,
+          "channels": 30
+        },
+        {
+          "name": "Defend",
+          "duration": 0.75,
+          "channels": 30
+        },
+        {
+          "name": "Idle",
+          "duration": 1,
+          "channels": 30
+        },
+        {
+          "name": "Patrol",
+          "duration": 1.167,
+          "channels": 30
+        },
+        {
+          "name": "Recover",
+          "duration": 0.75,
+          "channels": 30
+        },
+        {
+          "name": "Stagger",
+          "duration": 0.75,
+          "channels": 30
+        },
+        {
+          "name": "Telegraph",
+          "duration": 0.667,
+          "channels": 30
+        },
+        {
+          "name": "Walk",
+          "duration": 1.083,
+          "channels": 30
+        }
+      ],
+      "license": {
+        "spdx": "CC0-1.0",
+        "origin": "Original Magic Game Engine Blender 5.3.1 Source Asset",
+        "author": "Magic Game Engine Production Pipeline"
+      }
+    },
+    {
+      "id": "enemy_arcane_stalker",
+      "category": "standard",
+      "sourcePath": "assets/source/standard/enemy_arcane_stalker.glb",
+      "blendSourcePath": "assets/source/standard/enemy_arcane_stalker.blend",
+      "compressedPath": "public/assets/compressed/standard/enemy_arcane_stalker.glb",
+      "runtimeUrl": "./assets/compressed/standard/enemy_arcane_stalker.glb",
+      "ktx2Textures": [
+        "public/assets/textures/enemy_stalker_emissive.ktx2",
+        "public/assets/textures/enemy_stalker_normal.ktx2",
+        "public/assets/textures/enemy_stalker_albedo.ktx2",
+        "public/assets/textures/enemy_stalker_orm.ktx2"
+      ],
+      "sourceBytes": 630692,
+      "compressedBytes": 401584,
+      "compressionRatio": 0.637,
+      "bounds": {
+        "min": [
+          -0.485,
+          0.005,
+          -0.616
+        ],
+        "max": [
+          0.485,
+          1.865,
+          0.706
+        ]
+      },
+      "lods": [
+        {
+          "level": 0,
+          "name": "Enemy_ArcaneStalker_LOD0",
+          "triangles": 580
+        },
+        {
+          "level": 1,
+          "name": "Enemy_ArcaneStalker_LOD1",
+          "triangles": 312
+        },
+        {
+          "level": 2,
+          "name": "Enemy_ArcaneStalker_LOD2",
+          "triangles": 161
+        }
+      ],
+      "textures": [
+        {
+          "name": "enemy_stalker_emissive",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "enemy_stalker_normal",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "enemy_stalker_albedo",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "enemy_stalker_orm",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        }
+      ],
+      "skeleton": {
+        "isRigged": true,
+        "skinCount": 1,
+        "jointCount": 12,
+        "sockets": []
+      },
+      "morphTargetCount": 0,
+      "animations": [
+        {
+          "name": "Attack",
+          "duration": 0.583,
+          "channels": 36
+        },
+        {
+          "name": "Death",
+          "duration": 0.833,
+          "channels": 36
+        },
+        {
+          "name": "Dodge",
+          "duration": 0.5,
+          "channels": 36
+        },
+        {
+          "name": "Idle",
+          "duration": 1,
+          "channels": 36
+        },
+        {
+          "name": "Patrol",
+          "duration": 1,
+          "channels": 36
+        },
+        {
+          "name": "Run",
+          "duration": 0.75,
+          "channels": 36
+        },
+        {
+          "name": "Stagger",
+          "duration": 0.667,
+          "channels": 36
+        },
+        {
+          "name": "Telegraph",
+          "duration": 0.5,
+          "channels": 36
+        },
+        {
+          "name": "Walk",
+          "duration": 1,
+          "channels": 36
+        }
+      ],
+      "license": {
+        "spdx": "CC0-1.0",
+        "origin": "Original Magic Game Engine Blender 5.3.1 Source Asset",
+        "author": "Magic Game Engine Production Pipeline"
+      }
+    },
+    {
+      "id": "enemy_elemental_caster",
+      "category": "standard",
+      "sourcePath": "assets/source/standard/enemy_elemental_caster.glb",
+      "blendSourcePath": "assets/source/standard/enemy_elemental_caster.blend",
+      "compressedPath": "public/assets/compressed/standard/enemy_elemental_caster.glb",
+      "runtimeUrl": "./assets/compressed/standard/enemy_elemental_caster.glb",
+      "ktx2Textures": [
+        "public/assets/textures/enemy_caster_emissive.ktx2",
+        "public/assets/textures/enemy_caster_normal.ktx2",
+        "public/assets/textures/enemy_caster_albedo.ktx2",
+        "public/assets/textures/enemy_caster_orm.ktx2"
+      ],
+      "sourceBytes": 637720,
+      "compressedBytes": 409208,
+      "compressionRatio": 0.642,
+      "bounds": {
+        "min": [
+          -0.521,
+          0.21,
+          -0.63
+        ],
+        "max": [
+          0.625,
+          2.093,
+          0.381
+        ]
+      },
+      "lods": [
+        {
+          "level": 0,
+          "name": "Enemy_ElementalCaster_LOD0",
+          "triangles": 876
+        },
+        {
+          "level": 1,
+          "name": "Enemy_ElementalCaster_LOD1",
+          "triangles": 480
+        },
+        {
+          "level": 2,
+          "name": "Enemy_ElementalCaster_LOD2",
+          "triangles": 244
+        }
+      ],
+      "textures": [
+        {
+          "name": "enemy_caster_emissive",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "enemy_caster_normal",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "enemy_caster_albedo",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "enemy_caster_orm",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        }
+      ],
+      "skeleton": {
+        "isRigged": true,
+        "skinCount": 1,
+        "jointCount": 10,
+        "sockets": []
+      },
+      "morphTargetCount": 0,
+      "animations": [
+        {
+          "name": "ApplyStatus",
+          "duration": 0.583,
+          "channels": 30
+        },
+        {
+          "name": "Cast",
+          "duration": 0.667,
+          "channels": 30
+        },
+        {
+          "name": "Death",
+          "duration": 0.917,
+          "channels": 30
+        },
+        {
+          "name": "Idle",
+          "duration": 1,
+          "channels": 30
+        },
+        {
+          "name": "MaintainDistance",
+          "duration": 1,
+          "channels": 30
+        },
+        {
+          "name": "Patrol",
+          "duration": 1,
+          "channels": 30
+        },
+        {
+          "name": "Retreat",
+          "duration": 0.75,
+          "channels": 30
+        },
+        {
+          "name": "Stagger",
+          "duration": 0.667,
+          "channels": 30
+        },
+        {
+          "name": "Telegraph",
+          "duration": 0.583,
+          "channels": 30
+        },
+        {
+          "name": "Walk",
+          "duration": 1,
+          "channels": 30
+        }
+      ],
+      "license": {
+        "spdx": "CC0-1.0",
+        "origin": "Original Magic Game Engine Blender 5.3.1 Source Asset",
         "author": "Magic Game Engine Production Pipeline"
       }
     },

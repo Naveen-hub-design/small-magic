@@ -148,6 +148,48 @@ export const QUEST_DEFINITIONS = Object.freeze({
       healRatio: 1.0,
       title: 'Archon of the Sanctum Elements'
     })
+  }),
+
+  sanctum_gauntlet: Object.freeze({
+    id: 'sanctum_gauntlet',
+    title: 'Trials of the Astral Sanctum',
+    description:
+      'Subdue the Western Meadow Stalkers, break the High Ruins Vanguard, and vanquish The Ancient Astral Warden at the Summit Arena.',
+    autoActivate: true,
+    objectives: Object.freeze([
+      Object.freeze({
+        id: 'obj_clear_meadow_pack',
+        title: 'Subdue the Western Meadow Stalkers',
+        type: 'encounter',
+        targetId: 'enc_meadow_stalkers',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'obj_clear_ruins_mix',
+        title: 'Break the High Ruins Vanguard',
+        type: 'encounter',
+        targetId: 'enc_ruins_mix',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'obj_conquer_astral_boss',
+        title: 'Vanquish The Ancient Astral Warden',
+        type: 'boss',
+        targetId: 'ancient_astral_warden',
+        targetCount: 1,
+        optional: false
+      })
+    ]),
+    rewards: Object.freeze({
+      items: Object.freeze([
+        Object.freeze({ itemId: 'astral_shard', quantity: 2 }),
+        Object.freeze({ itemId: 'warden_elixir', quantity: 1 })
+      ]),
+      healRatio: 0.5,
+      title: 'Astral Conqueror'
+    })
   })
 });
 

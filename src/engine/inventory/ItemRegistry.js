@@ -54,6 +54,16 @@ export const DEFAULT_FANTASY_ITEMS = [
     badgeColor: '#ff7052'
   }),
   createItemDefinition({
+    id: 'astral_sovereign_crown',
+    name: 'Astral Sovereign Crown',
+    description: 'Starforged astral diadem claimed upon defeating The Ancient Astral Warden.',
+    category: ITEM_CATEGORIES.RELIC,
+    stackable: false,
+    maxStack: 1,
+    usable: false,
+    badgeColor: '#76e8ff'
+  }),
+  createItemDefinition({
     id: 'ironwood_charm',
     name: 'Ironwood Vitality Charm',
     description: 'Carved oak ward that mends 30 HP on activation.',

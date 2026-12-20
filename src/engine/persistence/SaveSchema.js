@@ -3,7 +3,7 @@
  * never corrupt runtime state or overwrite valid persistence slots.
  */
 
-export const CURRENT_SAVE_VERSION = 3;
+export const CURRENT_SAVE_VERSION = 4;
 export const SAVE_STORAGE_KEY = 'magic_game_engine_save_v1';
 export const SAVE_BACKUP_KEY = 'magic_game_engine_save_backup';
 
@@ -57,6 +57,13 @@ export function createEmptySaveState(overrides = {}) {
       upgrades: overrides.upgrades ?? {},
       mana: overrides.mana ?? { current: 100, maxMana: 100 },
       shieldUnlocked: overrides.shieldUnlocked ?? true
+    },
+    encounters: {
+      completedEncounters: overrides.completedEncounters ?? []
+    },
+    bossRewards: {
+      defeatedBossIds: overrides.defeatedBossIds ?? [],
+      claimedBossRewards: overrides.claimedBossRewards ?? []
     }
   };
 }
@@ -137,6 +144,19 @@ export function validateSaveData(raw) {
       if (!raw.magic.upgrades || typeof raw.magic.upgrades !== 'object' || Array.isArray(raw.magic.upgrades)) {
         reasons.push('Invalid magic.upgrades');
       }
+    }
+
+    if (!raw.encounters || typeof raw.encounters !== 'object' || !Array.isArray(raw.encounters.completedEncounters)) {
+      reasons.push('Invalid encounters block');
+    }
+
+    if (
+      !raw.bossRewards ||
+      typeof raw.bossRewards !== 'object' ||
+      !Array.isArray(raw.bossRewards.defeatedBossIds) ||
+      !Array.isArray(raw.bossRewards.claimedBossRewards)
+    ) {
+      reasons.push('Invalid bossRewards block');
     }
   }
 

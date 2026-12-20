@@ -119,6 +119,13 @@ export const REQUIRED_HERO_BONES = Object.freeze([
   'Socket_Cast_R'
 ]);
 
+export const REQUIRED_ENEMY_BONES = Object.freeze([
+  'Root',
+  'Hips',
+  'Spine',
+  'Head'
+]);
+
 /**
  * Validates a glTF-Transform Document for required vertex attributes, bounds,
  * PBR materials, embedded/linked textures, skinning/animations, and LOD structure.
@@ -129,6 +136,7 @@ export const REQUIRED_HERO_BONES = Object.freeze([
  *   requireLODs?: boolean,
  *   requireUVs?: boolean,
  *   requireSkeleton?: boolean,
+ *   requiredBones?: readonly string[],
  *   minAnimations?: number
  * }} [options]
  */
@@ -140,6 +148,7 @@ export function validateGLTFDocument(document, options = {}) {
   const requireUVs = options.requireUVs !== false;
   const requireLODs = options.requireLODs !== false;
   const requireSkeleton = Boolean(options.requireSkeleton);
+  const requiredBones = options.requiredBones ?? REQUIRED_HERO_BONES;
   const minAnimations = options.minAnimations ?? 0;
 
   const scenes = root.listScenes();
@@ -287,7 +296,7 @@ export function validateGLTFDocument(document, options = {}) {
       }
     }
     if (requireSkeleton) {
-      for (const req of REQUIRED_HERO_BONES) {
+      for (const req of requiredBones) {
         if (!jointNames.includes(req)) {
           errors.push(`[${assetId}] Missing required skeleton bone "${req}".`);
         }
@@ -419,7 +428,8 @@ export function validateAssetManifest(manifest, pathExists) {
     }
 
     if (entry.skeleton && entry.skeleton.isRigged) {
-      if ((entry.skeleton.jointCount || 0) < 20) {
+      const minJoints = entry.id.startsWith('enemy_') || entry.id.startsWith('boss_') ? 8 : 20;
+      if ((entry.skeleton.jointCount || 0) < minJoints) {
         errors.push(`Rigged asset "${entry.id}" has insufficient joints (${entry.skeleton.jointCount}).`);
       }
       if (!Array.isArray(entry.animations) || entry.animations.length === 0) {

@@ -267,7 +267,7 @@ export class EngineCore {
     this.heroController = new CharacterController({
       heroBundle,
       sampleGroundY: (x, z) => (this.sceneMode === 'showcase' ? 0 : sampleWalkableHeight(x, z)),
-      boundsRadius: 30,
+      boundsRadius: 36,
       initialPosition: [-1.4, sampleWalkableHeight(-1.4, 8.2), 8.2],
       initialYaw: 0.35,
       rootMotionMode: this.sceneMode === 'showcase' ? 'inPlace' : 'extractDelta'
@@ -282,6 +282,9 @@ export class EngineCore {
       physicsFactory: this.physicsFactory,
       heroController: this.heroController,
       heroLoader: this.heroLoader,
+      assetStreamingManager: this.assetStreaming,
+      lightingManager: this.lightingManager,
+      profileId: this.profile.id,
       destructionSystem: this.destructionSystem,
       vfxManager: this.vfxManager,
       audioManager: this.audioManager,
@@ -291,6 +294,7 @@ export class EngineCore {
       onProgressionChange: () => this.onProgressionChange?.(),
       onMagicChange: () => this.onMagicChange?.()
     });
+    await this.gameplay.ensureEnemyAssetsLoaded?.();
 
     if (this.rendererAdapter.backend === 'webgpu') {
       await applyWebGPUNodeMaterials(this.scene);
@@ -370,6 +374,7 @@ export class EngineCore {
       anisotropy: Math.min(this.profile.anisotropy, this.capabilities?.maxAnisotropy || 8)
     });
     this.heroController?.bundle?.applyProfileQuality(this.profile.id);
+    this.gameplay?.setProfile?.(this.profile.id);
     this.vfxManager?.applyProfile(this.profile);
     this.shadowManager?.applyProfile(this.scene, this.profile);
     this.postProcessing?.applyProfile(this.profile);

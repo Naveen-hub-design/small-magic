@@ -401,7 +401,38 @@ export class BrowserPlatform {
       upgradeSpell: (id) => this.engine.gameplay?.upgradeSpell(id) ?? null,
       getMagicState: () => this.engine.gameplay?.magic?.getHUDState() ?? null,
       toggleAudio: () => this.engine.audioManager?.toggleMuted() ?? null,
-      ensureMagicClipsLoaded: () => this.engine.gameplay?.ensureMagicClipsLoaded()
+      ensureMagicClipsLoaded: () => this.engine.gameplay?.ensureMagicClipsLoaded(),
+      unlockSpell: (id) => this.engine.gameplay?.magic?.unlockSpell(id, { silent: true }) ?? null,
+      restoreMana: (amt = 50) => this.engine.gameplay?.magic?.mana?.restore(amt),
+      restoreHeroFull: () => {
+        const gp = this.engine.gameplay;
+        if (!gp) return;
+        gp.hero?.resetHealth(1.0);
+        gp.magic?.mana?.restore(100);
+      },
+      grantBossVictoryAttempt: (bossId) =>
+        this.engine.gameplay?.bossRewardHandler?.grantBossVictoryRewards(bossId) ?? null,
+      activateEncounter: (id) => this.engine.gameplay?.encounterManager?.activateEncounter(id) ?? null,
+      lockTargetById: (id) => {
+        const gp = this.engine.gameplay;
+        if (!gp) return false;
+        const tgt = gp._findEnemyById?.(id) ?? null;
+        if (!tgt) return false;
+        gp.targeting.lockedTarget = tgt;
+        tgt.setTargetLocked?.(true);
+        return true;
+      },
+      resetEncounterById: (id) => this.engine.gameplay?.encounterManager?.resetEncounter(id) ?? null,
+      getBossDiagnostics: () => this.engine.gameplay?.bossController?.getDiagnostics() ?? null,
+      getEncountersDiagnostics: () => this.engine.gameplay?.encounterManager?.getDiagnostics() ?? null,
+      ensureEnemyAssetsLoaded: () => this.engine.gameplay?.ensureEnemyAssetsLoaded?.(),
+      setHeroPosition: (x, z, yaw = 0) => {
+        const gp = this.engine.gameplay;
+        if (!gp?.hero) return null;
+        const y = gp.hero.sampleGroundY ? gp.hero.sampleGroundY(x, z) : 0.35;
+        gp.hero.setPosition(x, y, z, yaw);
+        return gp.hero.position.toArray();
+      }
     };
 
     if (query.resetSave) {

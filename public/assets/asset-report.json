@@ -1,16 +1,16 @@
 {
-  "generatedAt": "2026-12-19T13:55:04.905Z",
-  "durationMs": 68073.1,
+  "generatedAt": "2026-12-19T19:25:19.038Z",
+  "durationMs": 70357.9,
   "validateOnly": false,
   "valid": true,
-  "assetCount": 9,
+  "assetCount": 13,
   "categoryCounts": {
-    "hero": 4,
-    "standard": 3,
+    "hero": 5,
+    "standard": 6,
     "environment": 2
   },
-  "totalSourceKB": 10945.4,
-  "totalCompressedKB": 9366.4,
+  "totalSourceKB": 13570.9,
+  "totalCompressedKB": 11442.9,
   "errors": [],
   "warnings": []
 }

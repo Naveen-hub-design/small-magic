@@ -1,8 +1,11 @@
 import * as THREE from 'three';
-import { HealthComponent } from '../combat/HealthComponent.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { CharacterPhysicsController } from '../physics/CharacterPhysicsController.js';
 import { COLLISION_GROUPS } from '../physics/CollisionLayers.js';
+import { ENEMY_DEFINITIONS } from './EnemyDefinition.js';
+import { EnemyAnimationController } from './EnemyAnimationController.js';
 import { EnemyDamageReceiver } from './EnemyDamageReceiver.js';
+import { EnemyHealth } from './EnemyHealth.js';
 
 /**
  * Builds an original articulated Obsidian-Runic Construct Sentinel rig & AnimationClips
@@ -193,69 +196,203 @@ function buildConstructSentinelRig() {
 }
 
 /**
+ * Clones a pre-loaded Blender GLB enemy or boss model template with LOD chain support
+ * and binds PBR materials cleanly for runtime hit flashes & status feedback.
+ */
+function buildFromGLBTemplate(modelTemplate, def, profileId = 'HIGH') {
+  const cloned = SkeletonUtils.clone(modelTemplate.scene);
+  cloned.name = `${def.id}_GLBModel`;
+
+  const materials = [];
+  const matSet = new Set();
+  const runeCandidates = [];
+  const baseCandidates = [];
+  const allowShadows = profileId !== 'VERY_LOW';
+
+  // Honor profile-selected LOD children (_LOD0/_LOD1/_LOD2)
+  const desiredLod = profileId === 'VERY_LOW' ? 2 : profileId === 'LOW' ? 1 : 0;
+  let hasLodSuffixes = false;
+  cloned.traverse((obj) => {
+    if (obj.isMesh && /_LOD[012]$/i.test(obj.name)) hasLodSuffixes = true;
+  });
+
+  cloned.traverse((obj) => {
+    if (!obj.isMesh) return;
+    if (hasLodSuffixes) {
+      const m = obj.name.match(/_LOD([012])$/i);
+      if (m) {
+        obj.visible = Number(m[1]) === desiredLod;
+      }
+    }
+    obj.castShadow = allowShadows && (!hasLodSuffixes || obj.visible);
+    obj.receiveShadow = true;
+    if (obj.isSkinnedMesh) {
+      obj.frustumCulled = false;
+    }
+
+    const list = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const clonedList = list.map((mat) => {
+      if (!mat) return mat;
+      const copy = mat.clone();
+      if (!matSet.has(copy)) {
+        matSet.add(copy);
+        materials.push(copy);
+        if (copy.emissive && copy.emissiveIntensity > 0.1) {
+          runeCandidates.push(copy);
+        } else {
+          baseCandidates.push(copy);
+        }
+      }
+      return copy;
+    });
+    obj.material = Array.isArray(obj.material) ? clonedList : clonedList[0];
+  });
+
+  // Ground alignment + lock ring + telegraph ring
+  const lockRadius = Math.max(0.52, (def.radius ?? 0.45) * 1.32);
+  const lockRing = new THREE.Mesh(
+    new THREE.RingGeometry(lockRadius, lockRadius + 0.14, 28),
+    new THREE.MeshBasicMaterial({ color: def.accentColor || '#ff5242', side: THREE.DoubleSide, transparent: true, opacity: 0 })
+  );
+  lockRing.rotation.x = -Math.PI / 2;
+  lockRing.position.y = 0.05;
+  lockRing.name = 'TargetLockRing';
+  cloned.add(lockRing);
+
+  const basaltMat = baseCandidates[0] || materials[0] || new THREE.MeshStandardMaterial({ color: '#2d3544' });
+  const runeMat =
+    runeCandidates[0] ||
+    new THREE.MeshStandardMaterial({
+      color: def.accentColor || '#ff5d42',
+      emissive: def.accentColor || '#ff4224',
+      emissiveIntensity: 1.5
+    });
+
+  return {
+    root: cloned,
+    clips: modelTemplate.animations || [],
+    materials,
+    basaltMat,
+    runeMat,
+    lockRing,
+    isGLB: true
+  };
+}
+
+/**
  * Reusable scene-independent Enemy entity owning Rapier physics capsule,
- * HealthComponent, articulated Three.js rig + AnimationMixer, damage receiver,
- * world-space health bar UI sprite/bar, and knockback state.
+ * EnemyHealth (with elemental resistance & guard mitigation), articulated Three.js
+ * GLB or fallback rig + AnimationController, damage receiver, telegraph rings, and knockback.
  */
 export class EnemyBase {
   /**
    * @param {{
    *   id?: string,
    *   name?: string,
+   *   archetypeId?: string,
+   *   definition?: Record<string, any> | null,
+   *   modelTemplate?: { scene: THREE.Object3D, animations: THREE.AnimationClip[] } | null,
+   *   profileId?: string,
    *   spawnPosition?: [number, number, number],
+   *   initialYaw?: number,
    *   maxHp?: number,
    *   staggerThreshold?: number,
    *   height?: number,
    *   radius?: number,
+   *   patrolWaypoints?: Array<[number, number, number]>,
    *   physicsWorld?: import('../physics/PhysicsWorld.js').PhysicsWorld | null,
    *   physicsFactory?: import('../physics/PhysicsBodyFactory.js').PhysicsBodyFactory | null,
    *   sampleGroundY?: (x: number, z: number) => number,
    *   onDamage?: (info: any) => void,
    *   onDeath?: (info: any) => void,
-   *   onStagger?: (info: any) => void
+   *   onStagger?: (info: any) => void,
+   *   onElementalFeedback?: (info: any) => void
    * }} [options]
    */
   constructor(options = {}) {
+    const fallbackDef =
+      options.definition ||
+      (options.archetypeId ? ENEMY_DEFINITIONS[options.archetypeId] : null) ||
+      ENEMY_DEFINITIONS.sanctum_construct_sentinel;
+    this.definition = fallbackDef;
+    this.archetypeId = fallbackDef.id;
+    this.isBoss = Boolean(options.isBoss || fallbackDef.archetype === 'boss');
+
     this.id = options.id ?? 'enemy_sentinel_1';
-    this.name = options.name ?? 'Sanctum Construct Sentinel';
+    this.name = options.name ?? fallbackDef.name ?? 'Sanctum Construct Sentinel';
     const sp = options.spawnPosition ?? [3.5, 0, 6.0];
     this.spawnPosition = new THREE.Vector3(sp[0], sp[1], sp[2]);
     this.position = this.spawnPosition.clone();
     this.yaw = options.initialYaw ?? Math.PI;
     this.sampleGroundY = options.sampleGroundY ?? (() => 0);
+    this.patrolWaypoints = (options.patrolWaypoints || []).map(
+      (pt) => new THREE.Vector3(pt[0], pt[1], pt[2])
+    );
 
     this.root = new THREE.Group();
     this.root.name = `Enemy_${this.id}`;
     this.root.position.copy(this.position);
     this.root.rotation.y = this.yaw;
 
-    const rig = buildConstructSentinelRig();
+    const rig = options.modelTemplate?.scene
+      ? buildFromGLBTemplate(options.modelTemplate, fallbackDef, options.profileId ?? 'HIGH')
+      : buildConstructSentinelRig();
     this.modelRoot = rig.root;
+    this.usesGLBModel = Boolean(rig.isGLB);
     this.materials = rig.materials;
-    this.basaltMat = rig.materials[0];
+    this.basaltMat = rig.basaltMat || rig.materials[0];
     this.runeMat = rig.runeMat;
     this.lockRing = rig.lockRing;
     this.root.add(this.modelRoot);
 
-    this.mixer = new THREE.AnimationMixer(this.modelRoot);
-    this.actions = new Map();
-    for (const clip of rig.clips) {
-      const action = this.mixer.clipAction(clip);
-      if (clip.name === 'PrepareAttack' || clip.name === 'Attack' || clip.name === 'HitReact' || clip.name === 'Death') {
-        action.setLoop(THREE.LoopOnce, 1);
-        action.clampWhenFinished = true;
-      }
-      this.actions.set(clip.name, action);
-    }
-    this.currentAction = null;
-    this.currentClipName = null;
-    this.playClip('Idle', 0.1);
+    this.animController = new EnemyAnimationController({
+      root: this.modelRoot,
+      clips: rig.clips,
+      initialClip: 'Idle'
+    });
+    // Preserve direct mixer/actions aliases for M4–M6 consumers & tests
+    this.mixer = this.animController.mixer;
+    this.actions = this.animController.actions;
 
-    this.health = new HealthComponent({
-      maxHp: options.maxHp ?? 120,
-      staggerThreshold: options.staggerThreshold ?? 55,
-      staggerDecayPerSec: 12,
+    // Ground telegraph ring (active during TelegraphAttack / ATTACK_PREP)
+    const teleR = Math.max(0.62, (fallbackDef.radius ?? 0.45) * 1.45);
+    this.telegraphRing = new THREE.Mesh(
+      new THREE.RingGeometry(teleR * 0.72, teleR, 28),
+      new THREE.MeshBasicMaterial({
+        color: fallbackDef.telegraphColor || '#ffaa00',
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    this.telegraphRing.rotation.x = -Math.PI / 2;
+    this.telegraphRing.position.y = 0.06;
+    this.telegraphRing.visible = false;
+    this.root.add(this.telegraphRing);
+
+    // Defensive ward dome for Guardian Defend stance
+    this.defendAura = new THREE.Mesh(
+      new THREE.SphereGeometry(Math.max(0.85, (fallbackDef.radius ?? 0.5) * 1.75), 14, 10),
+      new THREE.MeshBasicMaterial({
+        color: '#8cc8ff',
+        transparent: true,
+        opacity: 0.22,
+        wireframe: true,
+        depthWrite: false
+      })
+    );
+    this.defendAura.position.y = (fallbackDef.height ?? 1.9) * 0.52;
+    this.defendAura.visible = false;
+    this.root.add(this.defendAura);
+
+    this.health = new EnemyHealth({
+      maxHp: options.maxHp ?? fallbackDef.maxHp ?? 120,
+      staggerThreshold: options.staggerThreshold ?? fallbackDef.staggerThreshold ?? 55,
+      staggerDecayPerSec: fallbackDef.staggerDecayPerSec ?? 12,
       invulnerabilityCooldown: 0.08,
+      resistances: fallbackDef.resistances ?? null,
+      defendMitigation: fallbackDef.defendMitigation ?? 0,
       onDamage: options.onDamage,
       onStagger: options.onStagger,
       onDeath: options.onDeath
@@ -269,17 +406,18 @@ export class EnemyBase {
         physicsWorld: options.physicsWorld,
         physicsFactory: options.physicsFactory,
         footPosition: [sp[0], sp[1], sp[2]],
-        height: options.height ?? 1.85,
-        radius: options.radius ?? 0.44,
+        height: options.height ?? fallbackDef.height ?? 1.85,
+        radius: options.radius ?? fallbackDef.radius ?? 0.44,
         maxSlopeDeg: 48,
         stepHeight: 0.44,
         collisionGroups: COLLISION_GROUPS.ENEMY_BODY,
         moveFilterGroups: COLLISION_GROUPS.ENEMY_MOVE_FILTER,
         groundFilterGroups: COLLISION_GROUPS.GROUND_RAY_FILTER,
-        mass: 95,
+        mass: fallbackDef.mass ?? 95,
         meta: {
-          tag: 'enemy',
+          tag: this.isBoss ? 'boss' : 'enemy',
           entityId: this.id,
+          archetypeId: this.archetypeId,
           receiver: this.damageReceiver
         }
       });
@@ -293,6 +431,8 @@ export class EnemyBase {
     this._lockedOn = false;
     this.lastDamageElement = 'physical';
     this.animSpeedScale = 1.0;
+    this.defending = false;
+    this.telegraphRatio = 0;
     this.activeElementalState = {
       burning: false,
       chilled: false,
@@ -301,6 +441,7 @@ export class EnemyBase {
     };
     this.onElementalFeedback = options.onElementalFeedback ?? null;
     this._baseBasaltColor = this.basaltMat?.color ? this.basaltMat.color.clone() : new THREE.Color('#272b35');
+    this._defaultRuneHex = fallbackDef.accentColor || '#ff4224';
   }
 
   isAlive() {
@@ -318,20 +459,54 @@ export class EnemyBase {
     }
   }
 
-  playClip(clipName, fadeSec = 0.16, { force = false } = {}) {
-    const next = this.actions.get(clipName);
-    if (!next) return false;
-    if (this.currentClipName === clipName && !force) return true;
+  get currentClipName() {
+    return this.animController?.currentClipName ?? null;
+  }
 
-    next.reset();
-    next.setEffectiveWeight(1);
-    next.play();
-    if (this.currentAction && this.currentAction !== next) {
-      next.crossFadeFrom(this.currentAction, fadeSec, true);
+  get currentAction() {
+    return this.animController?.currentAction ?? null;
+  }
+
+  playClip(clipName, fadeSec = 0.16, { force = false } = {}) {
+    return this.animController?.play(clipName, fadeSec, { force }) ?? false;
+  }
+
+  setDefending(active) {
+    this.defending = Boolean(active) && this.health.alive;
+    this.health.setDefending?.(this.defending);
+    if (this.defendAura) {
+      this.defendAura.visible = this.defending;
     }
-    this.currentAction = next;
-    this.currentClipName = clipName;
-    return true;
+  }
+
+  setTelegraph(active, progress = 0, color = null) {
+    if (!this.telegraphRing) return;
+    const show = Boolean(active) && this.health.alive;
+    this.telegraphRing.visible = show;
+    if (show) {
+      if (color) this.telegraphRing.material.color.set(color);
+      const scale = 0.85 + Math.min(1, Math.max(0, progress)) * 0.45;
+      this.telegraphRing.scale.set(scale, scale, 1);
+      this.telegraphRing.material.opacity = 0.45 + 0.45 * Math.sin(progress * Math.PI);
+    }
+  }
+
+  setLODProfile(profileId = 'HIGH') {
+    if (!this.usesGLBModel) {
+      const allowShadows = profileId !== 'VERY_LOW';
+      this.modelRoot.traverse((obj) => {
+        if (obj.isMesh && obj !== this.lockRing) obj.castShadow = allowShadows;
+      });
+      return;
+    }
+    const desiredLod = profileId === 'VERY_LOW' ? 2 : profileId === 'LOW' ? 1 : 0;
+    const allowShadows = profileId !== 'VERY_LOW';
+    this.modelRoot.traverse((obj) => {
+      if (!obj.isMesh) return;
+      const m = obj.name.match(/_LOD([012])$/i);
+      if (m) obj.visible = Number(m[1]) === desiredLod;
+      obj.castShadow = allowShadows && obj.visible;
+    });
   }
 
   flashHit(durationSec = 0.18) {
@@ -405,8 +580,13 @@ export class EnemyBase {
     this.root.position.copy(this.position);
     this.root.rotation.y = this.yaw;
 
-    this.mixer.update(dt * this.animSpeedScale);
+    this.animController.setTimeScale(this.animSpeedScale);
+    this.animController.update(dt);
     this.health.update(dt);
+
+    if (this.defendAura?.visible) {
+      this.defendAura.rotation.y += dt * 1.4;
+    }
 
     if (this._hitFlashRemaining > 0) {
       this._hitFlashRemaining = Math.max(0, this._hitFlashRemaining - dt);
@@ -437,14 +617,17 @@ export class EnemyBase {
     } else if (this.activeElementalState.arcaneMarked) {
       this.runeMat.emissive.set('#c46eff');
       this.runeMat.emissiveIntensity = 2.15;
-    } else if (stateId === 'ATTACK_PREP') {
-      this.runeMat.emissive.set('#ffaa00');
+    } else if (stateId === 'ATTACK_PREP' || stateId === 'TelegraphAttack') {
+      this.runeMat.emissive.set(this.definition?.telegraphColor || '#ffaa00');
       this.runeMat.emissiveIntensity = 2.8;
-    } else if (stateId === 'STAGGER') {
+    } else if (stateId === 'DEFEND' || stateId === 'Defend') {
+      this.runeMat.emissive.set('#6cb9ff');
+      this.runeMat.emissiveIntensity = 2.4;
+    } else if (stateId === 'STAGGER' || stateId === 'Stagger') {
       this.runeMat.emissive.set('#44d8ff');
       this.runeMat.emissiveIntensity = 1.4;
     } else {
-      this.runeMat.emissive.set('#ff4224');
+      this.runeMat.emissive.set(this._defaultRuneHex);
       this.runeMat.emissiveIntensity = 1.65;
     }
 
@@ -470,6 +653,8 @@ export class EnemyBase {
     this.grounded = true;
     this.lastDamageElement = 'physical';
     this.animSpeedScale = 1.0;
+    this.setDefending(false);
+    this.setTelegraph(false);
     this.setStatusModifiers(null);
     if (this.basaltMat?.color) {
       this.basaltMat.color.copy(this._baseBasaltColor);
@@ -483,7 +668,7 @@ export class EnemyBase {
   }
 
   dispose() {
-    this.mixer.stopAllAction();
+    this.animController?.dispose();
     this.physicsController?.dispose();
     this.root.parent?.remove(this.root);
     this.root.traverse((obj) => {
@@ -493,5 +678,7 @@ export class EnemyBase {
     });
     for (const m of this.materials) m.dispose();
     if (this.lockRing?.material) this.lockRing.material.dispose();
+    if (this.telegraphRing?.material) this.telegraphRing.material.dispose();
+    if (this.defendAura?.material) this.defendAura.material.dispose();
   }
 }

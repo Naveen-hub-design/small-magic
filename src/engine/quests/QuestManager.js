@@ -135,6 +135,20 @@ export class QuestManager {
     return this._processEvent(type, targetId, amount);
   }
 
+  notifyEvent(evt) {
+    if (!evt || typeof evt !== 'object') return [];
+    if (evt.type === 'encounter_completed' && evt.encounterId) {
+      return this._processEvent('encounter', evt.encounterId, 1);
+    }
+    if (evt.type === 'boss_defeated' && evt.bossId) {
+      return this._processEvent('boss', evt.bossId, 1);
+    }
+    if (evt.targetId) {
+      return this._processEvent(evt.type, evt.targetId, evt.amount ?? 1);
+    }
+    return [];
+  }
+
   getQuestView(questId) {
     const q = this.quests.get(questId);
     if (!q) return null;

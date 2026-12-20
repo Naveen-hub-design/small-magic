@@ -95,10 +95,12 @@ export function migrateSaveData(raw) {
         interactables: raw.worldFlags?.interactables ?? raw.interactables ?? {},
         enemyDefeated: Boolean(raw.worldFlags?.enemyDefeated ?? raw.enemyDefeated)
       },
-      magic: base.magic
+      magic: base.magic,
+      encounters: base.encounters,
+      bossRewards: base.bossRewards
     };
   } else if (version === 2) {
-    // Preserve full M5 v2 state while adding default M6 magic progression cleanly
+    // Preserve full M5 v2 state while adding default M6 magic & M7 encounter progression cleanly
     migratedFrom = 2;
     const base = createEmptySaveState();
     candidate = {
@@ -125,7 +127,28 @@ export function migrateSaveData(raw) {
               shieldUnlocked:
                 typeof raw.magic.shieldUnlocked === 'boolean' ? raw.magic.shieldUnlocked : true
             }
-          : base.magic
+          : base.magic,
+      encounters: base.encounters,
+      bossRewards: base.bossRewards
+    };
+  } else if (version === 3) {
+    // Preserve full M6 v3 state while adding default M7 encounters & bossRewards cleanly
+    migratedFrom = 3;
+    const base = createEmptySaveState();
+    candidate = {
+      ...raw,
+      version: CURRENT_SAVE_VERSION,
+      encounters:
+        raw.encounters && typeof raw.encounters === 'object' && Array.isArray(raw.encounters.completedEncounters)
+          ? raw.encounters
+          : base.encounters,
+      bossRewards:
+        raw.bossRewards &&
+        typeof raw.bossRewards === 'object' &&
+        Array.isArray(raw.bossRewards.defeatedBossIds) &&
+        Array.isArray(raw.bossRewards.claimedBossRewards)
+          ? raw.bossRewards
+          : base.bossRewards
     };
   }
 

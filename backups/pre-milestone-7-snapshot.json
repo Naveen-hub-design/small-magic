@@ -1,0 +1,22 @@
+{
+  "milestone": "pre-milestone-7",
+  "capturedAt": "2026-12-20T00:46:00+05:30",
+  "gitHead": "77c8f52a5df0595eed1f4f2ade587105edba8a05",
+  "gitTagVerified": "milestone-6-verified",
+  "tagObjectHash": "af36250a5ce54c8cc759b6b878aa1b35ce334d07",
+  "backupBundle": "backups/pre-milestone-7.bundle",
+  "verified": "git bundle verify exit 0 (11 refs)",
+  "baselineChecks": {
+    "assetsValidate": "valid=true (9 assets, 0 errors, 0 warnings)",
+    "vitest": "16 files, 43/43 passed",
+    "viteBuild": "131 modules transformed in 4.67s"
+  },
+  "preservedArchitecture": {
+    "heroBaseAsset": "hero_arcane_warden (67 bones, 25 Showcase clips + 6 M6 gameplay clips)",
+    "magicSpells": ["fire_pyre", "ice_lance", "lightning_arc", "arcane_nova"],
+    "saveSchemaVersion": 3,
+    "graphicsProfiles": ["VERY_LOW", "LOW", "MEDIUM", "HIGH", "ULTRA"],
+    "renderers": ["webgl2", "webgpu"],
+    "physics": "@dimforge/rapier3d-compat 0.21.0"
+  }
+}

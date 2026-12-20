@@ -47,6 +47,7 @@ export class BenchmarkHUD {
     this._lastToastSig = '';
     this._lastInvSig = '';
     this._lastMagicSig = '';
+    this._lastBossSig = '';
     this._activeQuestTab = 'sanctum';
     this._latestProgSnap = null;
     this._build();
@@ -59,7 +60,7 @@ export class BenchmarkHUD {
       <div class="hud-panel hud-top-left">
         <div class="hud-header">
           <div>
-            <div class="hud-badge">MILESTONE 6 · ELEMENTAL MAGIC &amp; VFX</div>
+            <div class="hud-badge">MILESTONE 7 · ENEMIES, AI &amp; ASTRAL BOSS</div>
             <h1 class="hud-title">MAGIC GAME ENGINE</h1>
           </div>
           <button id="btn-hud-hide" class="hud-btn hud-btn-ghost" title="Toggle HUD (H)">Hide</button>
@@ -226,6 +227,24 @@ export class BenchmarkHUD {
           </div>
         </div>
 
+        <div id="gp-boss-panel" class="gp-boss-panel" style="display:none">
+          <div class="gp-bar-header">
+            <span data-gp="boss-name" style="color:#8ff3ff">The Ancient Astral Warden</span>
+            <span data-gp="boss-phase" style="color:#ffd166;font-size:10px">Phase I — Awakening</span>
+          </div>
+          <div class="gp-boss-track">
+            <div class="gp-boss-fill" data-gp="boss-hp-bar" data-phase="1"></div>
+            <div class="gp-boss-notch" style="left:30%"></div>
+            <div class="gp-boss-notch" style="left:65%"></div>
+          </div>
+          <div class="gp-bar-header" style="margin-bottom:0;font-size:10px;color:var(--hud-muted)">
+            <span data-gp="boss-hp-text">380 / 380 HP</span>
+            <span>Weak: Fire +30% · Resist: Arcane -30%</span>
+          </div>
+        </div>
+
+        <div id="gp-resist-pill" class="gp-resist-pill" style="display:none"></div>
+
         <div id="gp-notice" class="gp-notice-pill" style="display:none"></div>
 
         <div id="gp-toast-banner" class="gp-toast-banner" style="display:none">
@@ -235,8 +254,9 @@ export class BenchmarkHUD {
 
         <div id="gp-quest-panel" class="gp-quest-panel">
           <div class="gp-quest-tabs">
-            <button id="btn-quest-tab-sanctum" class="hud-btn active" style="flex:1;padding:3px 6px;font-size:10px">Sanctum Quest</button>
-            <button id="btn-quest-tab-magic" class="hud-btn" style="flex:1;padding:3px 6px;font-size:10px">Magic Trial</button>
+            <button id="btn-quest-tab-sanctum" class="hud-btn active" style="flex:1;padding:3px 5px;font-size:10px">Sanctum</button>
+            <button id="btn-quest-tab-magic" class="hud-btn" style="flex:1;padding:3px 5px;font-size:10px">Magic</button>
+            <button id="btn-quest-tab-gauntlet" class="hud-btn" style="flex:1;padding:3px 5px;font-size:10px">Gauntlet</button>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center">
             <div class="hud-badge">ACTIVE QUEST</div>
@@ -433,6 +453,7 @@ export class BenchmarkHUD {
       this._lastQuestSig = '';
       root.querySelector('#btn-quest-tab-sanctum')?.classList.add('active');
       root.querySelector('#btn-quest-tab-magic')?.classList.remove('active');
+      root.querySelector('#btn-quest-tab-gauntlet')?.classList.remove('active');
       if (this._latestProgSnap) this._updateProgressionHUD(this._latestProgSnap);
     });
 
@@ -441,6 +462,16 @@ export class BenchmarkHUD {
       this._lastQuestSig = '';
       root.querySelector('#btn-quest-tab-magic')?.classList.add('active');
       root.querySelector('#btn-quest-tab-sanctum')?.classList.remove('active');
+      root.querySelector('#btn-quest-tab-gauntlet')?.classList.remove('active');
+      if (this._latestProgSnap) this._updateProgressionHUD(this._latestProgSnap);
+    });
+
+    root.querySelector('#btn-quest-tab-gauntlet')?.addEventListener('click', () => {
+      this._activeQuestTab = 'gauntlet';
+      this._lastQuestSig = '';
+      root.querySelector('#btn-quest-tab-gauntlet')?.classList.add('active');
+      root.querySelector('#btn-quest-tab-sanctum')?.classList.remove('active');
+      root.querySelector('#btn-quest-tab-magic')?.classList.remove('active');
       if (this._latestProgSnap) this._updateProgressionHUD(this._latestProgSnap);
     });
 
@@ -646,8 +677,41 @@ export class BenchmarkHUD {
             : 'Ready';
       }
 
-      const ePct = Math.round((e.hp / Math.max(1, e.maxHp)) * 100);
-      const sPct = Math.round((e.stagger / Math.max(1, e.staggerThreshold)) * 100);
+      const boss = gp.boss;
+      const showBoss = Boolean(boss && (boss.active || boss.bannerText));
+      const enemyPanelEl = this.root.querySelector('.gp-enemy-panel');
+      const bossPanelEl = this.root.querySelector('#gp-boss-panel');
+      if (enemyPanelEl) {
+        enemyPanelEl.style.display = showBoss ? 'none' : 'block';
+      }
+      if (bossPanelEl) {
+        bossPanelEl.style.display = showBoss ? 'block' : 'none';
+        if (showBoss) {
+          const bSig = `${boss.hp}|${boss.maxHp}|${boss.phase}|${boss.defeated}|${boss.state}`;
+          if (bSig !== this._lastBossSig) {
+            this._lastBossSig = bSig;
+            const bName = bossPanelEl.querySelector('[data-gp="boss-name"]');
+            const bPhase = bossPanelEl.querySelector('[data-gp="boss-phase"]');
+            const bTxt = bossPanelEl.querySelector('[data-gp="boss-hp-text"]');
+            const bBar = bossPanelEl.querySelector('[data-gp="boss-hp-bar"]');
+            if (bName) bName.textContent = boss.name;
+            if (bPhase) bPhase.textContent = boss.defeated ? 'VANQUISHED' : boss.phaseName;
+            if (bTxt) bTxt.textContent = `${Math.round(boss.hp)} / ${boss.maxHp} HP`;
+            if (bBar) {
+              bBar.style.width = `${Math.max(0, Math.min(100, (boss.hp / Math.max(1, boss.maxHp)) * 100)).toFixed(1)}%`;
+              bBar.dataset.phase = String(boss.phase || 1);
+            }
+          }
+        }
+      }
+
+      // Show nearest active spawned enemy in standard target bar when fighting M7 encounters
+      const activeSpawned = (gp.enemies || []).find((se) => se.alive);
+      const focusedEnemy = activeSpawned || e;
+      const eNameEl = this.root.querySelector('[data-gp="enemy-name"]');
+      if (eNameEl && focusedEnemy?.name) eNameEl.textContent = focusedEnemy.name;
+      const ePct = Math.round((focusedEnemy.hp / Math.max(1, focusedEnemy.maxHp)) * 100);
+      const sPct = Math.round((focusedEnemy.stagger / Math.max(1, focusedEnemy.staggerThreshold)) * 100);
       const eBar = this.root.querySelector('[data-gp="enemy-hp-bar"]');
       const sBar = this.root.querySelector('[data-gp="enemy-stagger-bar"]');
       const eTxt = this.root.querySelector('[data-gp="enemy-hp-text"]');
@@ -655,9 +719,22 @@ export class BenchmarkHUD {
       const eLock = this.root.querySelector('[data-gp="enemy-lock"]');
       if (eBar) eBar.style.width = `${ePct}%`;
       if (sBar) sBar.style.width = `${sPct}%`;
-      if (eTxt) eTxt.textContent = `${e.hp} / ${e.maxHp} HP`;
-      if (eSt) eSt.textContent = e.alive ? e.state : 'DEFEATED';
-      if (eLock) eLock.textContent = gp.targetingLocked ? 'LOCKED ON' : e.alive ? 'Tab: Lock Target' : 'Press E: Respawn';
+      if (eTxt) eTxt.textContent = `${focusedEnemy.hp} / ${focusedEnemy.maxHp} HP`;
+      if (eSt) eSt.textContent = focusedEnemy.alive ? focusedEnemy.state : 'DEFEATED';
+      if (eLock) eLock.textContent = gp.targetingLocked ? 'LOCKED ON' : focusedEnemy.alive ? 'Tab: Lock Target' : 'Press E: Respawn';
+
+      const resistEl = this.root.querySelector('#gp-resist-pill');
+      if (resistEl) {
+        const rf = gp.resistanceFeedback;
+        if (rf?.text) {
+          resistEl.style.display = 'block';
+          resistEl.textContent = rf.text;
+          resistEl.style.color = rf.color || '#ffd166';
+          resistEl.style.borderColor = rf.color || 'rgba(255, 209, 102, 0.55)';
+        } else {
+          resistEl.style.display = 'none';
+        }
+      }
 
       const noticeEl = this.root.querySelector('#gp-notice');
       if (noticeEl) {
@@ -710,8 +787,13 @@ export class BenchmarkHUD {
       }
     }
 
-    // 2. Quest & Exploration Card (memoized — supports Sanctum Quest + Magic Trial tabs)
-    const q = this._activeQuestTab === 'magic' && prog.magicQuest ? prog.magicQuest : prog.quest;
+    // 2. Quest & Exploration Card (memoized — supports Sanctum Quest + Magic Trial + Gauntlet M7 tabs)
+    const q =
+      this._activeQuestTab === 'magic' && prog.magicQuest
+        ? prog.magicQuest
+        : this._activeQuestTab === 'gauntlet' && prog.gauntletQuest
+          ? prog.gauntletQuest
+          : prog.quest;
     const ex = prog.exploration;
     const cp = prog.checkpoint;
     const qSig = `${this._activeQuestTab}|${q?.status}|${q?.requiredCompleted}/${q?.requiredTotal}|${q?.optionalCompleted}|${q?.objectives?.map((o) => `${o.id}:${o.completed}:${o.currentCount}`).join(',')}|${ex?.discoveredCount}/${ex?.collectiblesFound}|${cp?.activeId}`;

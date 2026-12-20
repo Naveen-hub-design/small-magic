@@ -15,7 +15,10 @@ export default defineConfig({
       args: [
         '--enable-webgl',
         '--ignore-gpu-blocklist',
-        '--force_high_performance_gpu'
+        '--force_high_performance_gpu',
+        '--disable-backgrounding-occluded-windows',
+        '--disable-renderer-backgrounding',
+        '--disable-background-timer-throttling'
       ]
     }
   },

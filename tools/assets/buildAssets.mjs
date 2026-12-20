@@ -7,6 +7,8 @@ import { encodeToKTX2 } from 'ktx2-encoder';
 import { decode as decodePNG } from 'fast-png';
 import {
   ASSET_CATEGORIES,
+  REQUIRED_ENEMY_BONES,
+  REQUIRED_HERO_BONES,
   validateGLTFDocument,
   validateTextureSpec,
   validateAssetManifest
@@ -111,12 +113,14 @@ async function main() {
         .catch(() => false);
 
       // 1. Validate source GLB geometry, materials, UVs, normals, skeleton, animations, and LOD chain
+      const isEnemyOrBoss = id.startsWith('enemy_') || id.startsWith('boss_');
       const glbReport = validateGLTFDocument(doc, {
         assetId: id,
         requireLODs: true,
         requireUVs: true,
         requireSkeleton: hasSkins,
-        minAnimations: hasSkins ? 24 : 0
+        requiredBones: isEnemyOrBoss ? REQUIRED_ENEMY_BONES : REQUIRED_HERO_BONES,
+        minAnimations: hasSkins ? (isEnemyOrBoss ? 6 : 24) : 0
       });
       validationErrors.push(...glbReport.errors);
       validationWarnings.push(...glbReport.warnings);

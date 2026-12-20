@@ -7,7 +7,13 @@ import { DamageSystem } from '../engine/combat/DamageSystem.js';
 import { TargetingSystem } from '../engine/combat/TargetingSystem.js';
 import { CombatController } from '../engine/combat/CombatController.js';
 import { EnemyBase } from '../engine/enemies/EnemyBase.js';
+import { EnemyCombatController } from '../engine/enemies/EnemyCombatController.js';
 import { EnemyController } from '../engine/enemies/EnemyController.js';
+import { EnemySpawnManager } from '../engine/encounters/EnemySpawnManager.js';
+import { EncounterManager } from '../engine/encounters/EncounterManager.js';
+import { BossController } from '../engine/boss/BossController.js';
+import { BossRewardHandler } from '../engine/boss/BossRewardHandler.js';
+import { BossHealthUI } from '../engine/boss/BossHealthUI.js';
 import { InteractionManager } from '../engine/interaction/InteractionManager.js';
 import {
   AncientShrineInteractable,
@@ -70,7 +76,12 @@ export class GameplayScene {
     this.vfxManager = deps.vfxManager ?? null;
     this.audioManager = deps.audioManager ?? null;
     this.heroLoader = deps.heroLoader ?? null;
+    this.assetStreaming = deps.assetStreamingManager ?? null;
+    this.lightingManager = deps.lightingManager ?? null;
+    this.profileId = deps.profileId ?? 'HIGH';
     this._magicClipsLoaded = false;
+    this._enemyAssetsLoaded = false;
+    this._enemyAssetsPromise = null;
 
     this.active = false;
     this.paused = false;
@@ -254,9 +265,88 @@ export class GameplayScene {
     this._lastFrameInput = { forward: 0, right: 0, sprint: false, walkOnly: false };
     this._camFwdTmp = new THREE.Vector3();
 
+    // M7 Multi-Enemy, Resistance Feedback, Encounter Spawning & Boss Battle Framework
+    this._lastResistanceBanner = null;
+    this._resistanceTimer = 0;
+    this.enemy.onElementalFeedback = (info) => this._onElementalFeedback(info);
+
+    this.enemyCombatController = new EnemyCombatController({
+      scene: this.scene,
+      physicsWorld: this.physicsWorld,
+      hitDetection: this.hitDetection,
+      damageSystem: this.damageSystem,
+      combatEvents: this.combatEvents,
+      vfxManager: this.vfxManager,
+      audioManager: this.audioManager
+    });
+
+    this.spawnManager = new EnemySpawnManager({
+      scene: this.scene,
+      assetStreamingManager: this.assetStreaming,
+      physicsWorld: this.physicsWorld,
+      physicsFactory: this.physicsFactory,
+      hitDetection: this.hitDetection,
+      damageSystem: this.damageSystem,
+      combatEvents: this.combatEvents,
+      combatController: this.enemyCombatController,
+      targetingSystem: this.targeting,
+      statusEffects: this.magic.statusEffects,
+      sampleGroundY: sampleWalkableHeight,
+      maxActiveEnemies: 8,
+      profileId: this.profileId,
+      onElementalFeedback: (info) => this._onElementalFeedback(info)
+    });
+
+    this.bossRewardHandler = new BossRewardHandler({
+      inventory: this.inventory,
+      questManager: this.questManager,
+      onRewardGranted: (summary) => {
+        const names = summary.items.map((i) => `${i.itemId}${i.count > 1 ? ` x${i.count}` : ''}`).join(', ');
+        this._showToast('Astral Sovereign Reward Claimed', names || 'Sanctum Apex Honors Unlocked', 3.4);
+        this.onProgressionChange?.();
+      }
+    });
+    this.bossHealthUI = new BossHealthUI();
+
+    this.bossController = new BossController({
+      scene: this.scene,
+      profileId: this.profileId,
+      arenaCenter: [-20.5, 0, -9.5],
+      sampleGroundY: sampleWalkableHeight,
+      physicsWorld: this.physicsWorld,
+      physicsFactory: this.physicsFactory,
+      hitDetection: this.hitDetection,
+      damageSystem: this.damageSystem,
+      combatEvents: this.combatEvents,
+      combatController: this.enemyCombatController,
+      lightingManager: this.lightingManager,
+      rewardHandler: this.bossRewardHandler,
+      bossHealthUI: this.bossHealthUI,
+      statusEffects: this.magic.statusEffects,
+      onBossBanner: (title, sub) => this._showToast(title, sub, 3.2)
+    });
+    this.bossController.enemy.onElementalFeedback = (info) => this._onElementalFeedback(info);
+    this.targeting.registerTarget(this.bossController.enemy);
+
+    this.encounterManager = new EncounterManager({
+      spawnManager: this.spawnManager,
+      bossController: this.bossController,
+      questManager: this.questManager,
+      combatEvents: this.combatEvents,
+      onEncounterEvent: (evt) => {
+        if (evt.type === 'activated') {
+          this._showNotice(`Encounter Engaged: ${evt.name}`, 2.4);
+        } else if (evt.type === 'completed') {
+          this._showToast(`Encounter Cleared: ${evt.name}`, 'Sanctum threat subdued', 2.8);
+        }
+        this.onProgressionChange?.();
+      }
+    });
+
     this._unsubCombat = this.combatEvents.on('*', (evt) => {
       if (evt.type === 'enemy_died') {
         this._onEnemyDefeated(evt.enemyId);
+        this.encounterManager?.notifyEnemyDefeated(evt.enemyId);
         this.vfxManager?.handleMagicEvent?.('elemental_death', {
           element: evt.element || 'arcane',
           position: evt.position || this.enemy.position
@@ -290,6 +380,8 @@ export class GameplayScene {
     // Start enemy & world interactables inactive until Gameplay mode is entered
     this.enemy.root.visible = false;
     this.enemy.physicsController?.setEnabled(false);
+    this.bossController.setVisibleAndEnabled(false, false);
+    this.spawnManager.setVisibilityAndPhysics(false, false);
     this._setWorldInteractablePhysicsEnabled(false);
   }
 
@@ -555,6 +647,27 @@ export class GameplayScene {
       category: 'shrine'
     });
 
+    // Milestone 7 Boss Summoning Obelisk at Approach to Astral Summit Arena (-12.2, y, -9.5)
+    const bossObelisk = new AncientShrineInteractable({
+      id: 'obelisk_boss_challenge',
+      label: 'Astral Summit Challenge Obelisk',
+      actionLabel: 'Challenge Ancient Astral Warden',
+      position: [-12.2, placeY(-12.2, -9.5), -9.5],
+      interactionRadius: 3.4,
+      physicsFactory: pf,
+      onInteract: () => {
+        if (this.bossController.defeated) {
+          return { success: true, message: 'The Ancient Astral Warden has already fallen.' };
+        }
+        this.encounterManager.activateEncounter('enc_astral_boss');
+        return { success: true, message: 'The Ancient Astral Warden awakens!' };
+      }
+    });
+    this.worldInteractablesGroup.add(bossObelisk.root);
+    this.interaction.register(bossObelisk);
+    this._interactables.bossObelisk = bossObelisk;
+
+    this.questManager.activateQuest('sanctum_gauntlet', { silent: true });
     this.questManager.activateQuest('magic_warden_trial', { silent: true });
     this.questManager.activateQuest('sanctum_awakening', { silent: true });
   }
@@ -586,17 +699,100 @@ export class GameplayScene {
     this.questManager.notifyEnemyDefeated(enemyId);
   }
 
+  _findEnemyById(entityId) {
+    if (!entityId) return null;
+    if (entityId === this.enemy.id) return this.enemy;
+    if (entityId === this.bossController?.enemy?.id) return this.bossController.enemy;
+    const spawned = this.spawnManager?.activeSpawns?.get(entityId);
+    return spawned?.enemy ?? null;
+  }
+
+  _onElementalFeedback(info) {
+    if (!info || (!info.label && !info.guarded)) return;
+    const enemyName = info.enemy?.name || 'Enemy';
+    const elTag = String(info.element || 'physical').toUpperCase();
+    const msg = info.label
+      ? `${info.label} · ${elTag} (${enemyName})`
+      : `GUARDED · ${elTag} (${enemyName})`;
+    this._lastResistanceBanner = {
+      label: info.label || 'GUARDED',
+      relation: info.relation || 'neutral',
+      element: info.element || 'physical',
+      color: info.color || '#eef6ff',
+      enemyName,
+      damage: info.damage ?? 0,
+      text: msg
+    };
+    this._resistanceTimer = 1.9;
+  }
+
+  setProfile(profileId) {
+    this.profileId = profileId;
+    this.spawnManager?.setProfile?.(profileId);
+    this.bossController?.enemy?.setLODProfile?.(profileId);
+  }
+
+  async ensureEnemyAssetsLoaded() {
+    if (this._enemyAssetsLoaded) return;
+    if (this._enemyAssetsPromise) {
+      await this._enemyAssetsPromise;
+      return;
+    }
+    if (!this.spawnManager) return;
+    this._enemyAssetsPromise = (async () => {
+      await this.spawnManager.preloadEnemyAssets();
+      this._enemyAssetsLoaded = true;
+      // Apply Boss GLB upgrade if loaded after constructor cleanly
+      const bossTpl = this.spawnManager.getModelTemplate(this.bossController.definition.assetId);
+      if (bossTpl?.scene && !this.bossController.enemy.usesGLBModel && !this.bossController.defeated) {
+        const prevCenter = this.bossController.arenaController.center.clone();
+        const prevHpRatio =
+          this.bossController.enemy.health.currentHp / Math.max(1, this.bossController.enemy.health.maxHp);
+        this.targeting.unregisterTarget(this.bossController.enemy);
+        this.bossController.dispose();
+        this.bossController = new BossController({
+          scene: this.scene,
+          modelTemplate: bossTpl,
+          profileId: this.profileId,
+          arenaCenter: [prevCenter.x, prevCenter.y, prevCenter.z],
+          sampleGroundY: sampleWalkableHeight,
+          physicsWorld: this.physicsWorld,
+          physicsFactory: this.physicsFactory,
+          hitDetection: this.hitDetection,
+          damageSystem: this.damageSystem,
+          combatEvents: this.combatEvents,
+          combatController: this.enemyCombatController,
+          lightingManager: this.lightingManager,
+          rewardHandler: this.bossRewardHandler,
+          bossHealthUI: this.bossHealthUI,
+          statusEffects: this.magic.statusEffects,
+          onBossBanner: (title, sub) => this._showToast(title, sub, 3.2)
+        });
+        this.bossController.enemy.onElementalFeedback = (info) => this._onElementalFeedback(info);
+        this.bossController.enemy.health.currentHp = Math.round(
+          this.bossController.enemy.health.maxHp * prevHpRatio
+        );
+        this.bossController.setVisibleAndEnabled(this.active, this.active);
+        this.targeting.registerTarget(this.bossController.enemy);
+        if (this.encounterManager) {
+          this.encounterManager.bossController = this.bossController;
+        }
+      }
+    })();
+    await this._enemyAssetsPromise;
+  }
+
   _onEntityStatusTick(entityId, effect) {
     if (effect?.type !== 'BURN' || effect.tickDamage <= 0) return;
-    const enemyAlive = entityId === this.enemy.id && this.enemy.isAlive();
-    if (!enemyAlive) return;
+    const tgt = this._findEnemyById(entityId);
+    if (!tgt || !tgt.isAlive()) return;
     const res = this.damageSystem.applyHit({
       attackerId: this.hero.entityId,
       attackerPos: this.hero.position,
       targetHit: {
         targetId: entityId,
-        meta: { entityId, receiver: this.enemy.damageReceiver },
-        point: this.enemy.position.clone().add(new THREE.Vector3(0, 1.0, 0))
+        meta: { entityId, receiver: tgt.damageReceiver },
+        point: tgt.position.clone().add(new THREE.Vector3(0, 1.0, 0))
       },
       attackDef: {
         id: 'burn_tick',
@@ -607,10 +803,10 @@ export class GameplayScene {
       }
     });
     this.vfxManager?.particles?.emitBurst(
-      new THREE.Vector3(this.enemy.position.x, this.enemy.position.y + 1.15, this.enemy.position.z),
+      new THREE.Vector3(tgt.position.x, tgt.position.y + 1.15, tgt.position.z),
       { count: 10, element: 'fire', speed: 2.8 }
     );
-    if (res?.died) {
+    if (res?.died && entityId === this.enemy.id) {
       this.questManager.notifyCustomEvent('magic_defeat', entityId, 1);
     }
   }
@@ -672,8 +868,11 @@ export class GameplayScene {
     this.input.setPaused(false);
     this.worldInteractablesGroup.visible = true;
     this.enemy.root.visible = true;
+    this.spawnManager?.setVisibilityAndPhysics(true, true);
+    this.bossController?.setVisibleAndEnabled(true, true);
     this._setWorldInteractablePhysicsEnabled(true);
     this.ensureMagicClipsLoaded().catch(() => {});
+    this.ensureEnemyAssetsLoaded().catch(() => {});
 
     // Attempt auto-load only on initial boot when valid save data exists
     if (!this._initialSaveAttempted && !this.skipAutoLoad && this.saveManager.hasValidSave()) {
@@ -695,6 +894,9 @@ export class GameplayScene {
     this.worldInteractablesGroup.visible = false;
     this.enemy.root.visible = false;
     this.enemy.physicsController?.setEnabled(false);
+    this.spawnManager?.setVisibilityAndPhysics(false, false);
+    this.bossController?.setVisibleAndEnabled(false, false);
+    this.enemyCombatController?.clearAll();
     this._setWorldInteractablePhysicsEnabled(false);
     this.hero.setPhysicsEnabled(false);
     this.magic.casting.clearAll();
@@ -765,7 +967,9 @@ export class GameplayScene {
         interactables: this.interaction.exportStates(),
         enemyDefeated: !this.enemy.isAlive()
       },
-      magic: this.magic.exportSaveState()
+      magic: this.magic.exportSaveState(),
+      encounters: this.encounterManager.exportState(),
+      bossRewards: this.bossRewardHandler.exportState()
     };
   }
 
@@ -809,6 +1013,15 @@ export class GameplayScene {
     this.interaction.importStates(data.worldFlags?.interactables);
     this.questManager.importState(data.quests);
     this.magic.importSaveState(data.magic);
+    this.bossRewardHandler.importState(data.bossRewards);
+    this.encounterManager.importState(data.encounters);
+    if (!this.questManager.quests.has('sanctum_gauntlet')) {
+      const prevActive = this.questManager.activeQuestId;
+      this.questManager.activateQuest('sanctum_gauntlet', { silent: true });
+      if (prevActive && this.questManager.quests.has(prevActive)) {
+        this.questManager.activeQuestId = prevActive;
+      }
+    }
     if (!this.questManager.quests.has('magic_warden_trial')) {
       const prevActive = this.questManager.activeQuestId;
       this.questManager.activateQuest('magic_warden_trial', { silent: true });
@@ -869,8 +1082,11 @@ export class GameplayScene {
     this.exploration.reset();
     this.checkpointManager.reset();
     this.questManager.reset('magic_warden_trial');
+    this.questManager.activateQuest('sanctum_gauntlet', { silent: true });
     this.questManager.activateQuest('sanctum_awakening', { silent: true });
     this.magic.resetEncounterState({ restoreMana: true, keepUnlocked: false });
+    this.bossRewardHandler.resetSession();
+    this.encounterManager.resetAll({ preserveCompleted: false });
 
     // Reset all world interactables back to initial defaults
     for (const item of this.interaction.registry.getAll()) {
@@ -918,9 +1134,13 @@ export class GameplayScene {
 
     this.combatController.interrupt('restart');
     this.magic.resetEncounterState({ restoreMana: true, keepUnlocked: _preserve });
+    this.enemyCombatController?.clearAll();
+    this.encounterManager?.resetAll({ preserveCompleted: _preserve });
     this.vfxManager?.clearAll();
     this.enemy.root.visible = true;
     this.enemyController.reset(this.enemySpawn);
+    this.bossController?.setVisibleAndEnabled(!this.bossController.defeated, !this.bossController.defeated);
+    this.spawnManager?.setVisibilityAndPhysics(true, true);
     this.enemy.yaw = Math.atan2(
       this.playerSpawn.x - this.enemySpawn.x,
       this.playerSpawn.z - this.enemySpawn.z
@@ -1018,6 +1238,10 @@ export class GameplayScene {
     } else if (action === 'lockTarget') {
       const target = this.targeting.toggleLock(this.hero.position, this.camera);
       this.enemy.setTargetLocked(target === this.enemy);
+      this.bossController?.enemy?.setTargetLocked(target === this.bossController.enemy);
+      for (const rec of this.spawnManager?.activeSpawns?.values?.() || []) {
+        rec.enemy.setTargetLocked(target === rec.enemy);
+      }
       if (target) this._showNotice(`Target Locked: ${target.name}`, 1.2);
     } else if (action === 'interact') {
       this._triggerWorldInteraction();
@@ -1073,6 +1297,8 @@ export class GameplayScene {
       cameraYaw: camYaw
     });
     this.enemyController.stepPhysics(fixedDt);
+    this.spawnManager?.stepPhysics(fixedDt);
+    this.bossController?.stepPhysics(fixedDt);
   }
 
   /**
@@ -1129,12 +1355,22 @@ export class GameplayScene {
 
     this.combatController.update(dt);
     this.magic.update(dt);
+    this.enemyCombatController?.update(dt);
+    this.encounterManager?.update(this.hero.position);
     this.enemyController.updateAI(dt, this.hero);
     this.enemyController.updateVisuals(dt);
+    this.spawnManager?.updateAI(dt, this.hero);
+    this.spawnManager?.updateVisuals(dt);
+    this.bossController?.updateAI(dt, this.hero);
+    this.bossController?.updateVisuals(dt);
 
     const lockedPos = this.targeting.update(this.hero.position);
     if (!lockedPos) {
       this.enemy.setTargetLocked(false);
+      this.bossController?.enemy?.setTargetLocked(false);
+      for (const rec of this.spawnManager?.activeSpawns?.values?.() || []) {
+        rec.enemy.setTargetLocked(false);
+      }
     }
 
     const isSprinting =
@@ -1167,6 +1403,10 @@ export class GameplayScene {
       this._toastTimer = Math.max(0, this._toastTimer - dt);
       if (this._toastTimer <= 0) this._toast = null;
     }
+    if (this._resistanceTimer > 0) {
+      this._resistanceTimer = Math.max(0, this._resistanceTimer - dt);
+      if (this._resistanceTimer <= 0) this._lastResistanceBanner = null;
+    }
   }
 
   getProgressionDiagnostics() {
@@ -1174,6 +1414,7 @@ export class GameplayScene {
     return {
       quest: this.questManager.getActiveQuestView(),
       magicQuest: this.questManager.getQuestView('magic_warden_trial'),
+      gauntletQuest: this.questManager.getQuestView('sanctum_gauntlet'),
       exploration: this.exploration.getProgress(),
       inventory: this.inventory.getSnapshot(),
       interaction: this.interaction.getDiagnostics(),
@@ -1189,6 +1430,13 @@ export class GameplayScene {
 
   getDiagnostics() {
     const enemyDiag = this.enemyController.getDiagnostics();
+    const spawnedDiags = this.spawnManager ? this.spawnManager.getActiveDiagnostics() : [];
+    const bossDiag = this.bossController ? this.bossController.getDiagnostics() : null;
+    const totalAiMs =
+      (enemyDiag.aiUpdateMs ?? 0) +
+      (bossDiag?.aiUpdateMs ?? 0) +
+      spawnedDiags.reduce((acc, e) => acc + (e.aiUpdateMs ?? 0), 0);
+
     return {
       active: this.active,
       paused: this.paused,
@@ -1205,6 +1453,15 @@ export class GameplayScene {
         combat: this.combatController.getDiagnostics()
       },
       enemy: enemyDiag,
+      enemies: spawnedDiags,
+      encounters: this.encounterManager ? this.encounterManager.getDiagnostics() : null,
+      boss: bossDiag,
+      aiMetrics: {
+        activeEnemyCount: 1 + spawnedDiags.filter((e) => e.alive).length + (bossDiag?.active && bossDiag?.alive ? 1 : 0),
+        spawnedActiveCount: spawnedDiags.filter((e) => e.alive).length,
+        aiUpdateMs: Number(totalAiMs.toFixed(4))
+      },
+      resistanceFeedback: this._lastResistanceBanner,
       targetingLocked: Boolean(this.targeting.lockedTarget),
       camera: {
         distance: Number(this.thirdPersonCamera.currentDistance.toFixed(2)),
@@ -1225,6 +1482,9 @@ export class GameplayScene {
     this._unsubInteract?.();
     this._unsubQuest?.();
     this._unsubMagic?.();
+    this.bossController?.dispose();
+    this.spawnManager?.dispose();
+    this.enemyCombatController?.dispose();
     this.magic.dispose();
     this.interaction.dispose();
     this.exploration.dispose();
