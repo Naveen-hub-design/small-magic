@@ -5,6 +5,9 @@ import { WEATHER_PRESETS } from '../../engine/world/WeatherSystem.js';
 import { HERO_ANIMATION_STATES } from '../../engine/character/AnimationStateMachine.js';
 import { SHOWCASE_CAMERA_PRESETS } from '../../world/CharacterShowcaseScene.js';
 import { InventoryUI } from '../../engine/inventory/InventoryUI.js';
+import { DialogueUI } from '../../engine/npc/DialogueUI.js';
+import { WorldMapUI } from '../../engine/world/WorldMapUI.js';
+import { QuestJournalUI } from '../../engine/quests/QuestJournalUI.js';
 
 /**
  * Glassmorphic telemetry, controls, and Action RPG gameplay + progression overlay HUD for Milestone 5.
@@ -42,12 +45,16 @@ export class BenchmarkHUD {
     this.root = null;
     this.fields = {};
     this.inventoryUI = null;
+    this.dialogueUI = null;
+    this.worldMapUI = null;
+    this.questJournalUI = null;
     this._lastQuestSig = '';
     this._lastPromptSig = '';
     this._lastToastSig = '';
     this._lastInvSig = '';
     this._lastMagicSig = '';
     this._lastBossSig = '';
+    this._lastWorldSig = '';
     this._activeQuestTab = 'sanctum';
     this._latestProgSnap = null;
     this._build();
@@ -60,7 +67,7 @@ export class BenchmarkHUD {
       <div class="hud-panel hud-top-left">
         <div class="hud-header">
           <div>
-            <div class="hud-badge">MILESTONE 7 · ENEMIES, AI &amp; ASTRAL BOSS</div>
+            <div class="hud-badge">MILESTONE 8 · WORLD EXPANSION &amp; STORY</div>
             <h1 class="hud-title">MAGIC GAME ENGINE</h1>
           </div>
           <button id="btn-hud-hide" class="hud-btn hud-btn-ghost" title="Toggle HUD (H)">Hide</button>
@@ -210,6 +217,13 @@ export class BenchmarkHUD {
       </div>
 
       <div id="gameplay-hud" style="display:none">
+        <div id="gp-world-pill" class="gp-world-pill">
+          <span class="gp-world-region" data-gp="world-region">Arcane Sanctum</span>
+          <span class="gp-world-chapter" data-gp="world-chapter">Ch. I — The Awakening</span>
+          <button id="btn-hud-map" class="hud-btn" style="padding:2px 8px;font-size:10px">Map (U)</button>
+          <button id="btn-hud-journal" class="hud-btn" style="padding:2px 8px;font-size:10px">Journal (O)</button>
+        </div>
+
         <div class="gp-enemy-panel">
           <div class="gp-bar-header">
             <span data-gp="enemy-name">Sanctum Construct Sentinel</span>
@@ -254,9 +268,10 @@ export class BenchmarkHUD {
 
         <div id="gp-quest-panel" class="gp-quest-panel">
           <div class="gp-quest-tabs">
-            <button id="btn-quest-tab-sanctum" class="hud-btn active" style="flex:1;padding:3px 5px;font-size:10px">Sanctum</button>
-            <button id="btn-quest-tab-magic" class="hud-btn" style="flex:1;padding:3px 5px;font-size:10px">Magic</button>
-            <button id="btn-quest-tab-gauntlet" class="hud-btn" style="flex:1;padding:3px 5px;font-size:10px">Gauntlet</button>
+            <button id="btn-quest-tab-sanctum" class="hud-btn active" style="flex:1;padding:3px 4px;font-size:10px">Sanctum</button>
+            <button id="btn-quest-tab-magic" class="hud-btn" style="flex:1;padding:3px 4px;font-size:10px">Magic</button>
+            <button id="btn-quest-tab-gauntlet" class="hud-btn" style="flex:1;padding:3px 4px;font-size:10px">Gauntlet</button>
+            <button id="btn-quest-tab-story" class="hud-btn" style="flex:1;padding:3px 4px;font-size:10px">Story</button>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center">
             <div class="hud-badge">ACTIVE QUEST</div>
@@ -309,21 +324,29 @@ export class BenchmarkHUD {
         </div>
 
         <div class="gp-controls-card">
-          <div style="font-weight:700;color:var(--hud-accent);margin-bottom:2px">WARDEN CONTROLS (M6)</div>
+          <div style="font-weight:700;color:var(--hud-accent);margin-bottom:2px">WARDEN CONTROLS (M8)</div>
           <div><b>WASD</b> Move · <b>Shift</b> Sprint · <b>Space</b> Jump · <b>Ctrl/R</b> Step</div>
-          <div><b>1-4</b> Element · <b>LMB/F</b> Cast (Hold Charge) · <b>RMB/V</b> Shield · <b>Q</b> Quick</div>
-          <div><b>J/K</b> Melee · <b>Tab</b> Lock · <b>E</b> Interact · <b>I</b> Inv · <b>M</b> Audio · <b>F5/F9</b> Save</div>
+          <div><b>1-4</b> Element / Choice · <b>LMB/F</b> Cast · <b>RMB/V</b> Shield · <b>Q</b> Quick</div>
+          <div><b>J/K</b> Melee · <b>E</b> Interact · <b>U</b> Map · <b>O</b> Journal · <b>I</b> Inv · <b>F5/F9</b> Save</div>
         </div>
+
+        <div id="gp-dialogue-panel" class="gp-dialogue-panel" aria-hidden="true"></div>
+        <div id="gp-worldmap-panel" class="m8-modal-overlay" aria-hidden="true"><div class="m8-modal-card" id="gp-worldmap-card"></div></div>
+        <div id="gp-journal-panel" class="m8-modal-overlay" aria-hidden="true"><div class="m8-modal-card" id="gp-journal-card"></div></div>
 
         <div id="gp-pause-modal" class="gp-pause-modal" style="display:none">
           <div class="gp-pause-card" style="width:420px;max-height:86vh;overflow-y:auto">
             <div class="hud-badge">GAME PAUSED</div>
-            <h2 style="margin:6px 0 8px;font-size:18px">Arcane Meadow Sanctum</h2>
+            <h2 style="margin:6px 0 8px;font-size:18px" data-gp="pause-region-title">Arcane Meadow Sanctum</h2>
             <div id="gp-pause-status" style="font-size:11px;color:var(--hud-accent);margin-bottom:8px;min-height:16px"></div>
             <div id="gp-pause-spellbook" style="display:flex;flex-direction:column;gap:5px;margin-bottom:10px;text-align:left"></div>
             <div style="display:flex;flex-direction:column;gap:6px">
               <button id="btn-gp-resume" class="hud-btn hud-btn-accent" style="padding:8px">Resume Game (Esc)</button>
-              <button id="btn-gp-inventory" class="hud-btn" style="padding:8px">Open Inventory (I)</button>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
+                <button id="btn-gp-inventory" class="hud-btn" style="padding:7px">Inventory (I)</button>
+                <button id="btn-gp-map" class="hud-btn" style="padding:7px">World Map (U)</button>
+                <button id="btn-gp-journal" class="hud-btn" style="padding:7px">Journal (O)</button>
+              </div>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
                 <button id="btn-gp-save" class="hud-btn" style="padding:7px">Save (F5)</button>
                 <button id="btn-gp-load" class="hud-btn" style="padding:7px">Load (F9)</button>
@@ -349,6 +372,46 @@ export class BenchmarkHUD {
         onUseItem: (itemId) => this.callbacks.onUseInventoryItem?.(itemId),
         onClose: () => this.callbacks.onCloseInventory?.()
       });
+
+      this.dialogueUI = new DialogueUI({
+        onSelectChoice: (choiceId) => this.callbacks.onSelectDialogueChoice?.(choiceId),
+        onClose: () => this.callbacks.onCloseDialogue?.()
+      });
+      this.dialogueUI.attach(gpMount.querySelector('#gp-dialogue-panel'));
+
+      this.worldMapUI = new WorldMapUI({
+        onTravelTo: (regionId) => this.callbacks.onMapTravelTo?.(regionId),
+        onClose: () => this.callbacks.onCloseMap?.()
+      });
+      const wmWrap = gpMount.querySelector('#gp-worldmap-panel');
+      const wmCard = gpMount.querySelector('#gp-worldmap-card');
+      this.worldMapUI.attach(wmCard);
+      if (wmCard) wmCard.style.display = 'flex';
+      if (wmWrap) {
+        this.worldMapUI.setVisible = (vis) => {
+          this.worldMapUI.isOpen = Boolean(vis);
+          wmWrap.style.display = vis ? 'flex' : 'none';
+          wmWrap.setAttribute('aria-hidden', vis ? 'false' : 'true');
+        };
+        this.worldMapUI.setVisible(false);
+      }
+
+      this.questJournalUI = new QuestJournalUI({
+        onSelectQuest: (questId) => this.callbacks.onTrackQuest?.(questId),
+        onClose: () => this.callbacks.onCloseJournal?.()
+      });
+      const jWrap = gpMount.querySelector('#gp-journal-panel');
+      const jCard = gpMount.querySelector('#gp-journal-card');
+      this.questJournalUI.attach(jCard);
+      if (jCard) jCard.style.display = 'flex';
+      if (jWrap) {
+        this.questJournalUI.setVisible = (vis) => {
+          this.questJournalUI.isOpen = Boolean(vis);
+          jWrap.style.display = vis ? 'flex' : 'none';
+          jWrap.setAttribute('aria-hidden', vis ? 'false' : 'true');
+        };
+        this.questJournalUI.setVisible(false);
+      }
     }
 
     root.querySelectorAll('[data-field]').forEach((el) => {
@@ -423,6 +486,22 @@ export class BenchmarkHUD {
       this.callbacks.onOpenInventory?.();
     });
 
+    root.querySelector('#btn-gp-map')?.addEventListener('click', () => {
+      this.callbacks.onOpenMap?.();
+    });
+
+    root.querySelector('#btn-gp-journal')?.addEventListener('click', () => {
+      this.callbacks.onOpenJournal?.();
+    });
+
+    root.querySelector('#btn-hud-map')?.addEventListener('click', () => {
+      this.callbacks.onToggleMap?.();
+    });
+
+    root.querySelector('#btn-hud-journal')?.addEventListener('click', () => {
+      this.callbacks.onToggleJournal?.();
+    });
+
     root.querySelector('#btn-gp-save')?.addEventListener('click', () => {
       this.callbacks.onSaveGame?.();
     });
@@ -454,6 +533,7 @@ export class BenchmarkHUD {
       root.querySelector('#btn-quest-tab-sanctum')?.classList.add('active');
       root.querySelector('#btn-quest-tab-magic')?.classList.remove('active');
       root.querySelector('#btn-quest-tab-gauntlet')?.classList.remove('active');
+      root.querySelector('#btn-quest-tab-story')?.classList.remove('active');
       if (this._latestProgSnap) this._updateProgressionHUD(this._latestProgSnap);
     });
 
@@ -463,6 +543,7 @@ export class BenchmarkHUD {
       root.querySelector('#btn-quest-tab-magic')?.classList.add('active');
       root.querySelector('#btn-quest-tab-sanctum')?.classList.remove('active');
       root.querySelector('#btn-quest-tab-gauntlet')?.classList.remove('active');
+      root.querySelector('#btn-quest-tab-story')?.classList.remove('active');
       if (this._latestProgSnap) this._updateProgressionHUD(this._latestProgSnap);
     });
 
@@ -472,6 +553,17 @@ export class BenchmarkHUD {
       root.querySelector('#btn-quest-tab-gauntlet')?.classList.add('active');
       root.querySelector('#btn-quest-tab-sanctum')?.classList.remove('active');
       root.querySelector('#btn-quest-tab-magic')?.classList.remove('active');
+      root.querySelector('#btn-quest-tab-story')?.classList.remove('active');
+      if (this._latestProgSnap) this._updateProgressionHUD(this._latestProgSnap);
+    });
+
+    root.querySelector('#btn-quest-tab-story')?.addEventListener('click', () => {
+      this._activeQuestTab = 'story';
+      this._lastQuestSig = '';
+      root.querySelector('#btn-quest-tab-story')?.classList.add('active');
+      root.querySelector('#btn-quest-tab-sanctum')?.classList.remove('active');
+      root.querySelector('#btn-quest-tab-magic')?.classList.remove('active');
+      root.querySelector('#btn-quest-tab-gauntlet')?.classList.remove('active');
       if (this._latestProgSnap) this._updateProgressionHUD(this._latestProgSnap);
     });
 
@@ -549,8 +641,9 @@ export class BenchmarkHUD {
   }
 
   setPaused(paused) {
+    const anyModal = this.inventoryUI?.open || this.worldMapUI?.isOpen || this.questJournalUI?.isOpen || this.dialogueUI?._snapshot;
     const modal = this.root.querySelector('#gp-pause-modal');
-    if (modal) modal.style.display = paused && !this.inventoryUI?.open ? 'flex' : 'none';
+    if (modal) modal.style.display = paused && !anyModal ? 'flex' : 'none';
   }
 
   setPauseStatus(text = '') {
@@ -560,6 +653,10 @@ export class BenchmarkHUD {
 
   setInventoryOpen(open, snapshot = null) {
     this.inventoryUI?.setOpen(open);
+    if (open) {
+      this.worldMapUI?.setVisible(false);
+      this.questJournalUI?.setVisible(false);
+    }
     if (open && snapshot) {
       this._lastInvSig = '';
       this.inventoryUI?.render(snapshot);
@@ -568,6 +665,34 @@ export class BenchmarkHUD {
       const modal = this.root.querySelector('#gp-pause-modal');
       if (modal) modal.style.display = 'none';
     }
+  }
+
+  setWorldMapOpen(open, snapshot = null) {
+    if (open) {
+      this.inventoryUI?.setOpen(false);
+      this.questJournalUI?.setVisible(false);
+      this.worldMapUI?.open(snapshot);
+      const modal = this.root.querySelector('#gp-pause-modal');
+      if (modal) modal.style.display = 'none';
+    } else {
+      this.worldMapUI?.setVisible(false);
+    }
+  }
+
+  setJournalOpen(open, state = null) {
+    if (open) {
+      this.inventoryUI?.setOpen(false);
+      this.worldMapUI?.setVisible(false);
+      this.questJournalUI?.open(state);
+      const modal = this.root.querySelector('#gp-pause-modal');
+      if (modal) modal.style.display = 'none';
+    } else {
+      this.questJournalUI?.setVisible(false);
+    }
+  }
+
+  setDialogueSnapshot(snapshot) {
+    this.dialogueUI?.render(snapshot);
   }
 
   setVisible(visible) {
@@ -705,23 +830,28 @@ export class BenchmarkHUD {
         }
       }
 
-      // Show nearest active spawned enemy in standard target bar when fighting M7 encounters
+      // Show nearest active spawned enemy in standard target bar (or Sanctum Sentinel inside Sanctum)
       const activeSpawned = (gp.enemies || []).find((se) => se.alive);
-      const focusedEnemy = activeSpawned || e;
-      const eNameEl = this.root.querySelector('[data-gp="enemy-name"]');
-      if (eNameEl && focusedEnemy?.name) eNameEl.textContent = focusedEnemy.name;
-      const ePct = Math.round((focusedEnemy.hp / Math.max(1, focusedEnemy.maxHp)) * 100);
-      const sPct = Math.round((focusedEnemy.stagger / Math.max(1, focusedEnemy.staggerThreshold)) * 100);
-      const eBar = this.root.querySelector('[data-gp="enemy-hp-bar"]');
-      const sBar = this.root.querySelector('[data-gp="enemy-stagger-bar"]');
-      const eTxt = this.root.querySelector('[data-gp="enemy-hp-text"]');
-      const eSt = this.root.querySelector('[data-gp="enemy-state"]');
-      const eLock = this.root.querySelector('[data-gp="enemy-lock"]');
-      if (eBar) eBar.style.width = `${ePct}%`;
-      if (sBar) sBar.style.width = `${sPct}%`;
-      if (eTxt) eTxt.textContent = `${focusedEnemy.hp} / ${focusedEnemy.maxHp} HP`;
-      if (eSt) eSt.textContent = focusedEnemy.alive ? focusedEnemy.state : 'DEFEATED';
-      if (eLock) eLock.textContent = gp.targetingLocked ? 'LOCKED ON' : focusedEnemy.alive ? 'Tab: Lock Target' : 'Press E: Respawn';
+      const inSanctum = !gp.progression?.world || gp.progression.world.regionId === 'arcane_sanctum';
+      const focusedEnemy = activeSpawned || (inSanctum ? e : null);
+      const enemyPanel = this.root.querySelector('.gp-enemy-panel');
+      if (enemyPanel) enemyPanel.style.display = focusedEnemy ? 'block' : 'none';
+      if (focusedEnemy) {
+        const eNameEl = this.root.querySelector('[data-gp="enemy-name"]');
+        if (eNameEl && focusedEnemy?.name) eNameEl.textContent = focusedEnemy.name;
+        const ePct = Math.round((focusedEnemy.hp / Math.max(1, focusedEnemy.maxHp)) * 100);
+        const sPct = Math.round((focusedEnemy.stagger / Math.max(1, focusedEnemy.staggerThreshold)) * 100);
+        const eBar = this.root.querySelector('[data-gp="enemy-hp-bar"]');
+        const sBar = this.root.querySelector('[data-gp="enemy-stagger-bar"]');
+        const eTxt = this.root.querySelector('[data-gp="enemy-hp-text"]');
+        const eSt = this.root.querySelector('[data-gp="enemy-state"]');
+        const eLock = this.root.querySelector('[data-gp="enemy-lock"]');
+        if (eBar) eBar.style.width = `${ePct}%`;
+        if (sBar) sBar.style.width = `${sPct}%`;
+        if (eTxt) eTxt.textContent = `${focusedEnemy.hp} / ${focusedEnemy.maxHp} HP`;
+        if (eSt) eSt.textContent = focusedEnemy.alive ? focusedEnemy.state : 'DEFEATED';
+        if (eLock) eLock.textContent = gp.targetingLocked ? 'LOCKED ON' : focusedEnemy.alive ? 'Tab: Lock Target' : 'Press E: Respawn';
+      }
 
       const resistEl = this.root.querySelector('#gp-resist-pill');
       if (resistEl) {
@@ -787,13 +917,45 @@ export class BenchmarkHUD {
       }
     }
 
-    // 2. Quest & Exploration Card (memoized — supports Sanctum Quest + Magic Trial + Gauntlet M7 tabs)
+    // 2. Quest & Exploration Card + World Pill (memoized)
+    if (prog.world) {
+      const wSig = `${prog.world.regionId}|${prog.world.chapter}`;
+      if (wSig !== this._lastWorldSig) {
+        this._lastWorldSig = wSig;
+        const regEl = this.root.querySelector('[data-gp="world-region"]');
+        const chEl = this.root.querySelector('[data-gp="world-chapter"]');
+        const pTitle = this.root.querySelector('[data-gp="pause-region-title"]');
+        if (regEl) regEl.textContent = prog.world.regionName;
+        if (chEl) chEl.textContent = prog.world.chapterTitle;
+        if (pTitle) pTitle.textContent = prog.world.regionName;
+      }
+      if (this.worldMapUI?.isOpen && prog.world.map) {
+        this.worldMapUI.render(prog.world.map);
+      }
+      if (this.questJournalUI?.isOpen) {
+        this.questJournalUI.render({
+          storyChapter: prog.world.chapter,
+          quests: prog.world.allQuests || [],
+          activeQuestId: prog.world.activeQuestId,
+          loreIds: prog.world.loreIds || [],
+          dialogueHistory: prog.world.dialogueHistory || []
+        });
+      }
+    }
+
+    const storyQuest =
+      (prog.world?.allQuests || []).find((sq) => sq.id.startsWith('story_') && sq.status === 'active') ||
+      (prog.world?.allQuests || []).find((sq) => sq.id.startsWith('story_')) ||
+      prog.quest;
+
     const q =
       this._activeQuestTab === 'magic' && prog.magicQuest
         ? prog.magicQuest
         : this._activeQuestTab === 'gauntlet' && prog.gauntletQuest
           ? prog.gauntletQuest
-          : prog.quest;
+          : this._activeQuestTab === 'story'
+            ? storyQuest
+            : prog.quest;
     const ex = prog.exploration;
     const cp = prog.checkpoint;
     const qSig = `${this._activeQuestTab}|${q?.status}|${q?.requiredCompleted}/${q?.requiredTotal}|${q?.optionalCompleted}|${q?.objectives?.map((o) => `${o.id}:${o.completed}:${o.currentCount}`).join(',')}|${ex?.discoveredCount}/${ex?.collectiblesFound}|${cp?.activeId}`;

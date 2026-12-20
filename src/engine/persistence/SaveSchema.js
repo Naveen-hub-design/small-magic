@@ -3,7 +3,7 @@
  * never corrupt runtime state or overwrite valid persistence slots.
  */
 
-export const CURRENT_SAVE_VERSION = 4;
+export const CURRENT_SAVE_VERSION = 5;
 export const SAVE_STORAGE_KEY = 'magic_game_engine_save_v1';
 export const SAVE_BACKUP_KEY = 'magic_game_engine_save_backup';
 
@@ -64,6 +64,18 @@ export function createEmptySaveState(overrides = {}) {
     bossRewards: {
       defeatedBossIds: overrides.defeatedBossIds ?? [],
       claimedBossRewards: overrides.claimedBossRewards ?? []
+    },
+    world: {
+      currentRegionId: overrides.currentRegionId ?? 'arcane_sanctum',
+      discoveredRegions: overrides.discoveredRegions ?? ['arcane_sanctum'],
+      unlockedRegions: overrides.unlockedRegions ?? ['arcane_sanctum'],
+      storyChapter: overrides.storyChapter ?? 1,
+      worldFlags: overrides.worldFlags ?? overrides.flags ?? {},
+      puzzleStates: overrides.puzzleStates ?? overrides.puzzles ?? {},
+      loreFragments: overrides.loreFragments ?? [],
+      npcDialogueState: overrides.npcDialogueState ?? overrides.npcDialogue ?? {},
+      dialogueHistory: overrides.dialogueHistory ?? [],
+      regionExitPositions: overrides.regionExitPositions ?? overrides.exitPositions ?? {}
     }
   };
 }
@@ -157,6 +169,16 @@ export function validateSaveData(raw) {
       !Array.isArray(raw.bossRewards.claimedBossRewards)
     ) {
       reasons.push('Invalid bossRewards block');
+    }
+
+    if (
+      !raw.world ||
+      typeof raw.world !== 'object' ||
+      typeof raw.world.currentRegionId !== 'string' ||
+      !Array.isArray(raw.world.discoveredRegions) ||
+      !Array.isArray(raw.world.unlockedRegions)
+    ) {
+      reasons.push('Invalid world progression block');
     }
   }
 

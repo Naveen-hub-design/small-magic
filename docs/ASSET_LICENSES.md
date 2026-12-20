@@ -1,6 +1,6 @@
 # Magic Game Engine — Asset Inventory & Licenses
 
-All Milestone 2, Milestone 3, and Milestone 7 assets (environment geometry, props, hero character, enemy archetypes, Ancient Astral Warden boss, rigs, animations, weapons, and PBR textures) are 100% original works created specifically for Magic Game Engine and licensed under **CC0-1.0** (Public Domain Dedication) with zero third-party IP or proprietary assets.
+All Milestone 2 and Milestone 3 assets (environment geometry, props, character models, rigs, animations, weapons, and PBR textures) are 100% original works created specifically for Magic Game Engine and licensed under **CC0-1.0** (Public Domain Dedication) with zero third-party IP or proprietary assets.
 
 ## Compression & Preservation Policy
 - Uncompressed source assets (`.blend`, `.glb`, and `.png`) are preserved untouched in `assets/source/`.
@@ -21,7 +21,11 @@ All Milestone 2, Milestone 3, and Milestone 7 assets (environment geometry, prop
 | `enemy_ancient_guardian` | `standard` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/standard/enemy_ancient_guardian.glb` | `public/assets/compressed/standard/enemy_ancient_guardian.glb` |
 | `enemy_arcane_stalker` | `standard` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/standard/enemy_arcane_stalker.glb` | `public/assets/compressed/standard/enemy_arcane_stalker.glb` |
 | `enemy_elemental_caster` | `standard` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/standard/enemy_elemental_caster.glb` | `public/assets/compressed/standard/enemy_elemental_caster.glb` |
+| `npc_world_wanderer` | `standard` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/standard/npc_world_wanderer.glb` | `public/assets/compressed/standard/npc_world_wanderer.glb` |
 | `ancient_ruin_column` | `environment` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/environment/ancient_ruin_column.glb` | `public/assets/compressed/environment/ancient_ruin_column.glb` |
+| `region_astral_monolith` | `environment` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/environment/region_astral_monolith.glb` | `public/assets/compressed/environment/region_astral_monolith.glb` |
+| `region_ember_forge` | `environment` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/environment/region_ember_forge.glb` | `public/assets/compressed/environment/region_ember_forge.glb` |
+| `region_forest_shrine` | `environment` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/environment/region_forest_shrine.glb` | `public/assets/compressed/environment/region_forest_shrine.glb` |
 | `stone_bridge_arch` | `environment` | `CC0-1.0` | Magic Game Engine Production Pipeline | `assets/source/environment/stone_bridge_arch.glb` | `public/assets/compressed/environment/stone_bridge_arch.glb` |
 
 ## Runtime Transcoder / Decoder Third-Party Licenses

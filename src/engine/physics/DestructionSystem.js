@@ -399,6 +399,21 @@ export class DestructionSystem {
     }
   }
 
+  setVisibleAndEnabled(enabled) {
+    const show = Boolean(enabled);
+    for (const p of this.props) {
+      if (p.mesh) {
+        p.mesh.visible = show && p.intact;
+      }
+      if (p._physicsHandle?.collider) {
+        p._physicsHandle.collider.setEnabled(show && p.intact);
+      }
+    }
+    if (this.woodDebrisMesh) this.woodDebrisMesh.visible = show;
+    if (this.stoneDebrisMesh) this.stoneDebrisMesh.visible = show;
+    if (this.particlePoints) this.particlePoints.visible = show && this.particlePoints.geometry.drawRange.count > 0;
+  }
+
   getStats() {
     const intactCount = this.props.filter((p) => p.intact).length;
     const activeWoodDebris = this.woodPool.filter((s) => s.active).length;

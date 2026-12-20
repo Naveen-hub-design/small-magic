@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Magic Game Engine — Milestone 7 Advanced Enemies, Boss &amp; AI Combat</title>
+    <title>Magic Game Engine — Milestone 8 World Expansion, Story &amp; Level Design</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -508,7 +508,7 @@
 
       .gp-notice-pill {
         position: absolute;
-        top: 124px;
+        top: 146px;
         left: 50%;
         transform: translateX(-50%);
         background: rgba(14, 24, 38, 0.85);
@@ -570,7 +570,7 @@
 
       .gp-resist-pill {
         position: absolute;
-        top: 94px;
+        top: 118px;
         left: 50%;
         transform: translateX(-50%);
         background: rgba(16, 20, 34, 0.88);
@@ -713,7 +713,7 @@
 
       .gp-toast-banner {
         position: absolute;
-        top: 158px;
+        top: 180px;
         left: 50%;
         transform: translateX(-50%);
         min-width: 280px;
@@ -821,6 +821,355 @@
         text-align: center;
         font-size: 12px;
         color: var(--hud-muted);
+      }
+
+      .gp-world-pill {
+        position: absolute;
+        top: 86px;
+        left: 50%;
+        transform: translateX(-50%);
+        pointer-events: auto;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: rgba(11, 18, 30, 0.82);
+        border: 1px solid rgba(98, 242, 255, 0.34);
+        backdrop-filter: blur(10px);
+        font-size: 11px;
+        z-index: 12;
+        white-space: nowrap;
+      }
+
+      .gp-world-region {
+        font-weight: 700;
+        color: var(--hud-accent);
+      }
+
+      .gp-world-chapter {
+        color: var(--hud-gold);
+      }
+
+      .gp-dialogue-panel {
+        position: absolute;
+        bottom: 112px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(640px, 92vw);
+        background: rgba(10, 16, 28, 0.92);
+        border: 1px solid rgba(120, 220, 255, 0.42);
+        border-radius: 14px;
+        padding: 14px 18px;
+        display: none;
+        flex-direction: column;
+        gap: 10px;
+        pointer-events: auto;
+        z-index: 32;
+        box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+      }
+
+      .dialogue-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .dialogue-speaker {
+        font-weight: 700;
+        font-size: 14px;
+        color: var(--hud-gold);
+      }
+
+      .dialogue-close-btn,
+      .m8-close-btn {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        color: #eef6ff;
+        border-radius: 7px;
+        padding: 4px 10px;
+        font-size: 11px;
+        cursor: pointer;
+      }
+
+      .dialogue-body {
+        font-size: 13px;
+        line-height: 1.48;
+        color: #eef6ff;
+      }
+
+      .dialogue-choices {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .dialogue-choice-btn {
+        text-align: left;
+        background: rgba(59, 228, 255, 0.10);
+        border: 1px solid rgba(59, 228, 255, 0.32);
+        color: #dff8ff;
+        border-radius: 8px;
+        padding: 7px 11px;
+        font-size: 12px;
+        cursor: pointer;
+      }
+
+      .dialogue-choice-btn:hover {
+        background: rgba(59, 228, 255, 0.22);
+      }
+
+      .m8-modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(6, 10, 18, 0.72);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        z-index: 40;
+      }
+
+      .m8-modal-card {
+        width: min(860px, 94vw);
+        max-height: 86vh;
+        background: rgba(12, 19, 32, 0.96);
+        border: 1px solid rgba(120, 220, 255, 0.35);
+        border-radius: 14px;
+        padding: 16px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        box-shadow: 0 22px 60px rgba(0, 0, 0, 0.72);
+      }
+
+      .m8-modal-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+        padding-bottom: 8px;
+      }
+
+      .m8-modal-title {
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--hud-accent);
+      }
+
+      .m8-modal-sub {
+        font-size: 11px;
+        color: var(--hud-gold);
+      }
+
+      .m8-map-stats {
+        font-size: 11px;
+        color: var(--hud-muted);
+      }
+
+      .worldmap-body {
+        display: grid;
+        grid-template-columns: 1.35fr 1fr;
+        gap: 14px;
+        min-height: 330px;
+      }
+
+      .worldmap-canvas {
+        position: relative;
+        background: radial-gradient(circle at 45% 45%, rgba(45, 86, 128, 0.25), rgba(8, 13, 22, 0.92));
+        border: 1px solid rgba(120, 220, 255, 0.22);
+        border-radius: 10px;
+        min-height: 310px;
+        overflow: hidden;
+      }
+
+      .worldmap-edges-svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+
+      .worldmap-node {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        background: rgba(13, 22, 36, 0.92);
+        border: 2px solid #56e8ff;
+        border-radius: 10px;
+        padding: 7px 10px;
+        min-width: 124px;
+        color: #eef6ff;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+      }
+
+      .worldmap-node.is-active {
+        box-shadow: 0 0 18px rgba(86, 232, 255, 0.45);
+      }
+
+      .worldmap-node.is-locked {
+        opacity: 0.72;
+      }
+
+      .wm-node-name {
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .wm-node-badge {
+        font-size: 9.5px;
+        color: var(--hud-gold);
+      }
+
+      .worldmap-inspector {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 10px;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .wm-insp-title {
+        font-size: 16px;
+        font-weight: 700;
+      }
+
+      .wm-insp-sub {
+        font-size: 11px;
+        color: var(--hud-gold);
+      }
+
+      .wm-insp-desc {
+        font-size: 12px;
+        color: #dbe8f8;
+        margin: 0;
+        line-height: 1.45;
+      }
+
+      .wm-insp-req {
+        font-size: 11px;
+        color: var(--hud-muted);
+        padding: 6px 8px;
+        background: rgba(0, 0, 0, 0.28);
+        border-radius: 6px;
+      }
+
+      .wm-insp-quests ul {
+        margin: 4px 0 0;
+        padding-left: 16px;
+        font-size: 11px;
+        color: #8fffcf;
+      }
+
+      .wm-travel-btn,
+      .btn-primary,
+      .btn-secondary {
+        background: linear-gradient(135deg, #1b7fa3, #29a9d8);
+        border: none;
+        border-radius: 8px;
+        color: #ffffff;
+        padding: 8px 12px;
+        font-weight: 700;
+        font-size: 12px;
+        cursor: pointer;
+      }
+
+      .wm-travel-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .journal-tabs {
+        display: flex;
+        gap: 6px;
+      }
+
+      .jtab-btn {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: #dbe8f8;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 11px;
+        cursor: pointer;
+      }
+
+      .jtab-btn.is-active {
+        background: rgba(59, 228, 255, 0.24);
+        border-color: var(--hud-accent);
+        color: #ffffff;
+      }
+
+      .journal-content {
+        overflow-y: auto;
+        max-height: 58vh;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .journal-card {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 9px;
+        padding: 10px 12px;
+      }
+
+      .journal-card.is-tracked {
+        border-color: rgba(59, 228, 255, 0.52);
+      }
+
+      .jc-title {
+        font-size: 13px;
+        font-weight: 700;
+        color: #ffffff;
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 4px;
+      }
+
+      .jc-tag {
+        font-size: 10px;
+        color: var(--hud-gold);
+      }
+
+      .jc-body {
+        font-size: 11.5px;
+        color: #c9d8eb;
+        line-height: 1.42;
+      }
+
+      .jc-reply {
+        margin-top: 5px;
+        font-size: 11px;
+        color: var(--hud-accent);
+      }
+
+      .jc-objs {
+        margin: 6px 0 4px;
+        padding-left: 16px;
+        font-size: 11px;
+        color: #cbd8ea;
+      }
+
+      .jc-objs .obj-done {
+        color: #6df5b2;
+      }
+
+      .journal-empty {
+        text-align: center;
+        padding: 24px;
+        color: var(--hud-muted);
+        font-size: 12px;
       }
 
       @media (max-height: 820px) {

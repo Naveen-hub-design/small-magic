@@ -57,8 +57,12 @@ export class EngineCore {
     this.onContextEvent = options.onContextEvent ?? null;
     this.onPauseStateChange = options.onPauseStateChange ?? null;
     this.onInventoryToggleRequest = options.onInventoryToggleRequest ?? null;
+    this.onMapToggleRequest = options.onMapToggleRequest ?? null;
+    this.onJournalToggleRequest = options.onJournalToggleRequest ?? null;
     this.onProgressionChange = options.onProgressionChange ?? null;
     this.onMagicChange = options.onMagicChange ?? null;
+    this.onWorldChange = options.onWorldChange ?? null;
+    this.onDialogueChange = options.onDialogueChange ?? null;
     this.skipAutoLoad = Boolean(options.skipAutoLoad);
 
     this.capabilities = null;
@@ -250,7 +254,7 @@ export class EngineCore {
       destructionSystem: this.destructionSystem
     });
     await this.world.build();
-    buildSanctumPhysicsColliders(this.physicsFactory);
+    this.sanctumColliderBundles = buildSanctumPhysicsColliders(this.physicsFactory).colliders;
 
     this.showcase = new CharacterShowcaseScene({
       scene: this.scene,
@@ -266,7 +270,10 @@ export class EngineCore {
     });
     this.heroController = new CharacterController({
       heroBundle,
-      sampleGroundY: (x, z) => (this.sceneMode === 'showcase' ? 0 : sampleWalkableHeight(x, z)),
+      sampleGroundY: (x, z) =>
+        this.sceneMode === 'showcase'
+          ? 0
+          : this.gameplay?.sampleActiveGroundHeight?.(x, z) ?? sampleWalkableHeight(x, z),
       boundsRadius: 36,
       initialPosition: [-1.4, sampleWalkableHeight(-1.4, 8.2), 8.2],
       initialYaw: 0.35,
@@ -284,6 +291,9 @@ export class EngineCore {
       heroLoader: this.heroLoader,
       assetStreamingManager: this.assetStreaming,
       lightingManager: this.lightingManager,
+      weatherSystem: this.weatherSystem,
+      sanctumWorld: this.world,
+      sanctumColliderBundles: this.sanctumColliderBundles,
       profileId: this.profile.id,
       destructionSystem: this.destructionSystem,
       vfxManager: this.vfxManager,
@@ -291,8 +301,12 @@ export class EngineCore {
       skipAutoLoad: this.skipAutoLoad,
       onPauseStateChange: (paused) => this.onPauseStateChange?.(paused),
       onInventoryToggleRequest: () => this.onInventoryToggleRequest?.(),
+      onMapToggleRequest: () => this.onMapToggleRequest?.(),
+      onJournalToggleRequest: () => this.onJournalToggleRequest?.(),
       onProgressionChange: () => this.onProgressionChange?.(),
-      onMagicChange: () => this.onMagicChange?.()
+      onMagicChange: () => this.onMagicChange?.(),
+      onWorldChange: () => this.onWorldChange?.(),
+      onDialogueChange: (snap) => this.onDialogueChange?.(snap)
     });
     await this.gameplay.ensureEnemyAssetsLoaded?.();
 

@@ -24,6 +24,8 @@ export const DEFAULT_INPUT_BINDINGS = Object.freeze({
   audioToggle: ['KeyM'],
   interact: ['KeyE'],
   inventoryToggle: ['KeyI', 'KeyB'],
+  mapToggle: ['KeyU', 'KeyN'],
+  journalToggle: ['KeyO', 'KeyL'],
   quickSave: ['F5'],
   quickLoad: ['F9'],
   lockTarget: ['Tab', 'MouseMiddle'],
@@ -184,12 +186,30 @@ export class InputManager {
 
     const actions = this._matchCode(code);
     for (const action of actions) {
-      if (action === 'pause' || action === 'inventoryToggle' || action === 'quickSave' || action === 'quickLoad') {
+      if (
+        action === 'pause' ||
+        action === 'inventoryToggle' ||
+        action === 'mapToggle' ||
+        action === 'journalToggle' ||
+        action === 'quickSave' ||
+        action === 'quickLoad'
+      ) {
         if (action === 'pause') {
           this.onPauseToggle?.();
         } else if (this.enabled) {
           this.onActionPressed?.(action);
         }
+        continue;
+      }
+      if (
+        this.paused &&
+        this.enabled &&
+        (action === 'selectSpell1' ||
+          action === 'selectSpell2' ||
+          action === 'selectSpell3' ||
+          action === 'selectSpell4')
+      ) {
+        this.onActionPressed?.(action);
         continue;
       }
       if (this.paused || !this.enabled) continue;

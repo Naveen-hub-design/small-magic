@@ -97,10 +97,11 @@ export function migrateSaveData(raw) {
       },
       magic: base.magic,
       encounters: base.encounters,
-      bossRewards: base.bossRewards
+      bossRewards: base.bossRewards,
+      world: base.world
     };
   } else if (version === 2) {
-    // Preserve full M5 v2 state while adding default M6 magic & M7 encounter progression cleanly
+    // Preserve full M5 v2 state while adding default M6 magic, M7 encounters & M8 world cleanly
     migratedFrom = 2;
     const base = createEmptySaveState();
     candidate = {
@@ -129,7 +130,8 @@ export function migrateSaveData(raw) {
             }
           : base.magic,
       encounters: base.encounters,
-      bossRewards: base.bossRewards
+      bossRewards: base.bossRewards,
+      world: base.world
     };
   } else if (version === 3) {
     // Preserve full M6 v3 state while adding default M7 encounters & bossRewards cleanly
@@ -148,7 +150,60 @@ export function migrateSaveData(raw) {
         Array.isArray(raw.bossRewards.defeatedBossIds) &&
         Array.isArray(raw.bossRewards.claimedBossRewards)
           ? raw.bossRewards
-          : base.bossRewards
+          : base.bossRewards,
+      world: base.world
+    };
+  } else if (version === 4) {
+    // Preserve full M7 v4 state while adding default M8 world progression cleanly
+    migratedFrom = 4;
+    const base = createEmptySaveState();
+    candidate = {
+      ...raw,
+      version: CURRENT_SAVE_VERSION,
+      world:
+        raw.world && typeof raw.world === 'object'
+          ? {
+              currentRegionId:
+                typeof raw.world.currentRegionId === 'string'
+                  ? raw.world.currentRegionId
+                  : base.world.currentRegionId,
+              discoveredRegions: Array.isArray(raw.world.discoveredRegions)
+                ? raw.world.discoveredRegions
+                : base.world.discoveredRegions,
+              unlockedRegions: Array.isArray(raw.world.unlockedRegions)
+                ? raw.world.unlockedRegions
+                : base.world.unlockedRegions,
+              storyChapter: Number.isFinite(raw.world.storyChapter)
+                ? raw.world.storyChapter
+                : base.world.storyChapter,
+              worldFlags:
+                raw.world.worldFlags && typeof raw.world.worldFlags === 'object'
+                  ? raw.world.worldFlags
+                  : raw.world.flags && typeof raw.world.flags === 'object'
+                    ? raw.world.flags
+                    : {},
+              puzzleStates:
+                raw.world.puzzleStates && typeof raw.world.puzzleStates === 'object'
+                  ? raw.world.puzzleStates
+                  : raw.world.puzzles && typeof raw.world.puzzles === 'object'
+                    ? raw.world.puzzles
+                    : {},
+              loreFragments: Array.isArray(raw.world.loreFragments) ? raw.world.loreFragments : [],
+              npcDialogueState:
+                raw.world.npcDialogueState && typeof raw.world.npcDialogueState === 'object'
+                  ? raw.world.npcDialogueState
+                  : raw.world.npcDialogue && typeof raw.world.npcDialogue === 'object'
+                    ? raw.world.npcDialogue
+                    : {},
+              dialogueHistory: Array.isArray(raw.world.dialogueHistory) ? raw.world.dialogueHistory : [],
+              regionExitPositions:
+                raw.world.regionExitPositions && typeof raw.world.regionExitPositions === 'object'
+                  ? raw.world.regionExitPositions
+                  : raw.world.exitPositions && typeof raw.world.exitPositions === 'object'
+                    ? raw.world.exitPositions
+                    : {}
+            }
+          : base.world
     };
   }
 

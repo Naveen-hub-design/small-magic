@@ -428,7 +428,12 @@ export function validateAssetManifest(manifest, pathExists) {
     }
 
     if (entry.skeleton && entry.skeleton.isRigged) {
-      const minJoints = entry.id.startsWith('enemy_') || entry.id.startsWith('boss_') ? 8 : 20;
+      const minJoints =
+        entry.id.startsWith('enemy_') ||
+        entry.id.startsWith('boss_') ||
+        entry.id.startsWith('npc_')
+          ? 8
+          : 20;
       if ((entry.skeleton.jointCount || 0) < minJoints) {
         errors.push(`Rigged asset "${entry.id}" has insufficient joints (${entry.skeleton.jointCount}).`);
       }

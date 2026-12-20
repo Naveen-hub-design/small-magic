@@ -1,0 +1,13 @@
+{
+  "milestone": "pre-milestone-8",
+  "createdAt": "2026-12-20T09:42:00.000Z",
+  "baselineCommit": "7ca4cff",
+  "baselineTag": "milestone-7-verified",
+  "bundleFile": "backups/pre-milestone-8.bundle",
+  "blenderVersion": "5.3.1",
+  "assetCount": 13,
+  "unitTestFiles": 17,
+  "unitTestsPassing": 50,
+  "saveVersion": 4,
+  "regionsBeforeM8": ["arcane_sanctum"]
+}

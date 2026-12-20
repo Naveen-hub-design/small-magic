@@ -48,13 +48,17 @@ export class InteractionManager {
     this.registry.unregister(id);
     if (dispose) obj.dispose?.();
     if (this.activeCandidate?.interactable?.id === id) {
-      this.activeCandidate = null;
-      this.currentPrompt = buildInteractionPromptState(null);
-      this._lastPromptSig = '';
-      this.events.emit('target_changed', { targetId: null, prompt: this.currentPrompt });
+      this.clearCandidate();
     }
     this.events.emit('interactable_unregistered', { id });
     return true;
+  }
+
+  clearCandidate() {
+    this.activeCandidate = null;
+    this.currentPrompt = buildInteractionPromptState(null);
+    this._lastPromptSig = '';
+    this.events.emit('target_changed', { targetId: null, prompt: this.currentPrompt });
   }
 
   /**

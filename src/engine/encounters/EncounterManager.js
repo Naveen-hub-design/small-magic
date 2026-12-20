@@ -87,7 +87,8 @@ export class EncounterManager {
     this.bossController = options.bossController ?? null;
     this.questManager = options.questManager ?? null;
     this.combatEvents = options.combatEvents ?? null;
-    this.definitions = options.definitions ?? DEFAULT_ENCOUNTER_DEFINITIONS;
+    this.baseDefinitions = options.definitions ?? DEFAULT_ENCOUNTER_DEFINITIONS;
+    this.definitions = this.baseDefinitions;
     this.onEncounterEvent = options.onEncounterEvent ?? null;
 
     /** @type {Set<string>} */
@@ -96,6 +97,19 @@ export class EncounterManager {
     this.completedEncounters = new Set();
     /** @type {Map<string, Set<string>>} */
     this._encounterRemainingIds = new Map();
+  }
+
+  setActiveRegionDefinitions(regionId, regionDefs = null) {
+    // Despawn non-completed enemies from previous region while keeping completedEncounters ledger intact
+    for (const encId of Array.from(this.activeEncounters)) {
+      this.spawnManager.despawnEncounter(encId);
+    }
+    this.activeEncounters.clear();
+    this._encounterRemainingIds.clear();
+    this.definitions =
+      regionId === 'arcane_sanctum' || !regionDefs
+        ? this.baseDefinitions
+        : regionDefs;
   }
 
   isActive(encounterId) {

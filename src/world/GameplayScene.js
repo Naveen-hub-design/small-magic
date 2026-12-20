@@ -33,6 +33,19 @@ import { CheckpointManager } from '../engine/persistence/CheckpointManager.js';
 import { SaveManager } from '../engine/persistence/SaveManager.js';
 import { CURRENT_SAVE_VERSION } from '../engine/persistence/SaveSchema.js';
 import { sampleWalkableHeight } from './BenchmarkSanctumScene.js';
+import { REGION_IDS } from '../engine/world/RegionDefinition.js';
+import { WorldStateManager } from '../engine/world/WorldStateManager.js';
+import { WorldManager } from '../engine/world/WorldManager.js';
+import { PuzzleManager } from '../engine/puzzles/PuzzleManager.js';
+import { RuneAlignmentPuzzle } from '../engine/puzzles/RuneAlignmentPuzzle.js';
+import { DialogueManager } from '../engine/npc/DialogueManager.js';
+import { defaultNPCRegistry } from '../engine/npc/NPCRegistry.js';
+import { NPCBase } from '../engine/npc/NPCBase.js';
+import { NPCController } from '../engine/npc/NPCController.js';
+import {
+  LoreTabletInteractable,
+  RegionPortalInteractable
+} from './regions/RegionEnvironmentHelpers.js';
 
 /**
  * Playable Third-Person Action Fantasy Gameplay Mode inside Arcane Meadow Sanctum.
@@ -70,18 +83,28 @@ export class GameplayScene {
 
     this.onPauseStateChange = deps.onPauseStateChange ?? null;
     this.onInventoryToggleRequest = deps.onInventoryToggleRequest ?? null;
+    this.onMapToggleRequest = deps.onMapToggleRequest ?? null;
+    this.onJournalToggleRequest = deps.onJournalToggleRequest ?? null;
     this.onProgressionChange = deps.onProgressionChange ?? null;
     this.onMagicChange = deps.onMagicChange ?? null;
+    this.onWorldChange = deps.onWorldChange ?? null;
+    this.onDialogueChange = deps.onDialogueChange ?? null;
     this.onCombatLog = deps.onCombatLog ?? null;
     this.vfxManager = deps.vfxManager ?? null;
     this.audioManager = deps.audioManager ?? null;
     this.heroLoader = deps.heroLoader ?? null;
     this.assetStreaming = deps.assetStreamingManager ?? null;
     this.lightingManager = deps.lightingManager ?? null;
+    this.weatherSystem = deps.weatherSystem ?? null;
+    this.sanctumWorld = deps.sanctumWorld ?? null;
+    this.sanctumColliderBundles = deps.sanctumColliderBundles ?? null;
     this.profileId = deps.profileId ?? 'HIGH';
     this._magicClipsLoaded = false;
     this._enemyAssetsLoaded = false;
     this._enemyAssetsPromise = null;
+    this._activeGroundFn = sampleWalkableHeight;
+    this._sanctumInteractableIds = [];
+    this._modalPauseLock = false;
 
     this.active = false;
     this.paused = false;
@@ -345,6 +368,9 @@ export class GameplayScene {
 
     this._unsubCombat = this.combatEvents.on('*', (evt) => {
       if (evt.type === 'enemy_died') {
+        if (evt.enemyId === this.bossController?.enemy?.id) {
+          this.worldState?.setFlag('warden_defeated', true);
+        }
         this._onEnemyDefeated(evt.enemyId);
         this.encounterManager?.notifyEnemyDefeated(evt.enemyId);
         this.vfxManager?.handleMagicEvent?.('elemental_death', {
@@ -354,6 +380,105 @@ export class GameplayScene {
       }
       this.onCombatLog?.(evt);
     });
+
+    // Milestone 8 World Expansion, Story Chapters, NPCs, Dialogue & Environmental Puzzles
+    this.worldState = new WorldStateManager();
+    this.npcRegistry = defaultNPCRegistry;
+    this.dialogueManager = new DialogueManager({
+      worldState: this.worldState,
+      questManager: this.questManager,
+      inventoryManager: this.inventory,
+      bossRewards: this.bossRewardHandler,
+      onNotify: (msg, dur) => this._showNotice(msg, dur ?? 2.6),
+      onDialogueStateChange: (snap) => {
+        if (snap) {
+          this.audioManager?.playDialogueCue?.();
+          this.setDialogueModalPaused(true);
+        }
+        this.onDialogueChange?.(snap);
+      },
+      onClose: () => {
+        this._eliraNpc?.onDialogueClosed?.();
+        for (const n of this.worldManager?.loader?.activeRegionCtx?.npcs || []) {
+          n.onDialogueClosed?.();
+        }
+        this.setDialogueModalPaused(false);
+        this.onDialogueChange?.(null);
+        this.onWorldChange?.();
+      }
+    });
+
+    this.puzzleManager = new PuzzleManager({
+      worldState: this.worldState,
+      questManager: this.questManager,
+      scene: this.scene,
+      physicsWorld: this.physicsWorld,
+      physicsFactory: this.physicsFactory,
+      interactionManager: this.interaction,
+      damageSystem: this.damageSystem,
+      onNotify: (msg) => {
+        this.audioManager?.playPuzzleCue?.('step');
+        this._showNotice(msg, 2.5);
+      }
+    });
+
+    this._eliraNpc = null;
+    this._sanctumPuzzle = null;
+    this._sanctumInteractableIds = this.interaction.registry.getAll().map((x) => x.id);
+
+    this.worldManager = new WorldManager({
+      worldState: this.worldState,
+      questManager: this.questManager,
+      lightingManager: this.lightingManager,
+      weatherSystem: this.weatherSystem,
+      audioManager: this.audioManager,
+      heroController: this.hero,
+      thirdPersonCamera: this.thirdPersonCamera,
+      encounterManager: this.encounterManager,
+      enemySpawnManager: this.spawnManager,
+      dialogueManager: this.dialogueManager,
+      onSampleGroundFnChange: (fn) => {
+        this._activeGroundFn = fn || sampleWalkableHeight;
+      },
+      onRegionChanged: () => {
+        this.onWorldChange?.();
+        this.onProgressionChange?.();
+      },
+      onNotify: (msg, dur) => {
+        this._showToast('Realm Atlas', msg, dur ?? 3.0);
+      },
+      systems: {
+        scene: this.scene,
+        physicsWorld: this.physicsWorld,
+        physicsFactory: this.physicsFactory,
+        assetStreaming: this.assetStreaming,
+        interactionManager: this.interaction,
+        explorationManager: this.exploration,
+        questManager: this.questManager,
+        inventoryManager: this.inventory,
+        checkpointManager: this.checkpointManager,
+        worldState: this.worldState,
+        puzzleManager: this.puzzleManager,
+        dialogueManager: this.dialogueManager,
+        npcRegistry: this.npcRegistry,
+        heroController: this.hero,
+        sanctumWorld: this.sanctumWorld,
+        sanctumColliderBundles: this.sanctumColliderBundles,
+        sanctumInteractableIds: this._sanctumInteractableIds,
+        destructionSystem: this.destruction,
+        bossController: this.bossController,
+        enemySpawnManager: this.spawnManager,
+        sanctumContextBuilder: () => ({
+          regionId: REGION_IDS.ARCANE_SANCTUM,
+          sampleGroundY: sampleWalkableHeight,
+          npcs: this._eliraNpc ? [this._eliraNpc] : []
+        }),
+        onSanctumToggle: (enabled) => this._setSanctumGameplayActive(enabled),
+        onPortalTravel: (targetRegionId) => this.travelToRegion(targetRegionId),
+        onNotify: (msg) => this._showToast('Sanctum Chronicle', msg, 2.8)
+      }
+    });
+    this._setupM8SanctumExpansions();
 
     this._unsubInteract = this.interaction.events.on('*', (evt) => {
       if (evt.type === 'interacted') {
@@ -672,15 +797,184 @@ export class GameplayScene {
     this.questManager.activateQuest('sanctum_awakening', { silent: true });
   }
 
+  _setupM8SanctumExpansions() {
+    const pf = this.physicsFactory;
+    const placeY = (x, z) => sampleWalkableHeight(x, z);
+
+    // 1. Sanctum Rune Alignment Puzzle (Open South-East Terrace [3.5, y, 17.2], clear of M5-M7 encounters/landmarks)
+    this._sanctumPuzzle = new RuneAlignmentPuzzle({
+      id: 'puzzle_sanctum_alignment',
+      regionId: REGION_IDS.ARCANE_SANCTUM,
+      origin: [3.5, 0, 17.2],
+      targetStates: [1, 2, 3],
+      sampleHeight: placeY,
+      onSolved: () => {
+        this.worldState.setFlag('sanctum_seal_harmonized', true);
+        this.audioManager?.playPuzzleCue?.('solved');
+        this._showToast(
+          'Sanctum Rune Seal Harmonized',
+          'Speak with Elira near the Sanctum Terrace to open Whispering Forest',
+          3.4
+        );
+        this.onWorldChange?.();
+      }
+    });
+    this.puzzleManager.registerPuzzle(this._sanctumPuzzle);
+    if (this._sanctumPuzzle?.root) {
+      this._sanctumPuzzle.root.visible = this.active;
+    }
+
+    // 2. Waygate Portal to Whispering Forest (West ridge [-18.2, y, 5.6])
+    const forestPortal = new RegionPortalInteractable({
+      id: 'portal_sanctum_to_forest',
+      targetRegionId: REGION_IDS.WHISPERING_FOREST,
+      position: [-18.2, placeY(-18.2, 5.6), 5.6],
+      color: 0x4cf29b,
+      worldState: this.worldState,
+      onTravel: (targetId) => this.travelToRegion(targetId)
+    });
+    if (pf) {
+      const col = pf.createStaticCylinder({
+        center: [forestPortal.position.x, forestPortal.position.y + 0.9, forestPortal.position.z],
+        halfHeight: 0.9,
+        radius: 1.0,
+        meta: { tag: 'interactable', interactableId: forestPortal.id }
+      });
+      if (col) {
+        forestPortal.collider = col.collider;
+        forestPortal.rigidBody = col.body;
+        forestPortal.physicsWorld = this.physicsWorld;
+      }
+    }
+    this.worldInteractablesGroup.add(forestPortal.root);
+    this.interaction.register(forestPortal);
+    this._interactables.portalForest = forestPortal;
+
+    // 3. Sanctum History Tablet beside the Rune Terrace
+    const loreTablet = new LoreTabletInteractable({
+      id: 'lore_tablet_sanctum',
+      label: 'Warden Covenant Stele',
+      loreId: 'lore_warden_tragedy',
+      position: [0.2, placeY(0.2, 16.5), 16.5],
+      color: 0x56e8ff,
+      onRead: (loreId) => {
+        this.worldState.addLoreFragment(loreId);
+        this._showToast('Chronicle Discovered', 'The Fallen Warden Oath added to Journal (O)', 2.8);
+        this.onWorldChange?.();
+      }
+    });
+    this.worldInteractablesGroup.add(loreTablet.root);
+    this.interaction.register(loreTablet);
+    this._interactables.loreTabletSanctum = loreTablet;
+
+    // 4. NPC: Elira, Sanctum Keeper (uses Blender npc_world_wanderer once preloaded)
+    const eliraDef = this.npcRegistry.get('npc_elira_keeper');
+    if (eliraDef) {
+      const visual = new NPCBase({ definition: eliraDef, templateAsset: null });
+      this._eliraNpc = new NPCController({
+        definition: eliraDef,
+        npcVisual: visual,
+        dialogueManager: this.dialogueManager,
+        position: [
+          eliraDef.position[0],
+          placeY(eliraDef.position[0], eliraDef.position[2]),
+          eliraDef.position[2]
+        ]
+      });
+      this.worldInteractablesGroup.add(this._eliraNpc.root);
+      this.interaction.register(this._eliraNpc);
+      this._interactables.elira = this._eliraNpc;
+    }
+
+    // Track full set of Sanctum-local interactable IDs for safe cross-region toggle
+    this._sanctumInteractableIds.length = 0;
+    for (const item of this.interaction.registry.getAll()) {
+      this._sanctumInteractableIds.push(item.id);
+    }
+    this.worldManager.loader.systems.sanctumInteractableIds = this._sanctumInteractableIds;
+    this.worldManager.loader.activeRegionCtx = {
+      regionId: REGION_IDS.ARCANE_SANCTUM,
+      sampleGroundY: sampleWalkableHeight,
+      npcs: this._eliraNpc ? [this._eliraNpc] : []
+    };
+  }
+
+  _setSanctumGameplayActive(enabled) {
+    const inSanctum = Boolean(enabled) && this.active;
+    this.interaction?.clearCandidate?.();
+    this.worldInteractablesGroup.visible = inSanctum;
+    if (this._sanctumPuzzle?.root) {
+      this._sanctumPuzzle.root.visible = inSanctum;
+    }
+    if (this.enemy?.root) {
+      this.enemy.root.visible = inSanctum;
+      this.enemy.physicsController?.setEnabled(inSanctum && this.enemy.health.alive);
+    }
+    for (const id of this._sanctumInteractableIds) {
+      const item = this.interaction.registry.get(id);
+      if (!item) continue;
+      const doneOneShot = item.oneShot && item.interactedCount > 0;
+      item.enabled = Boolean(enabled) && !doneOneShot;
+      if (item.collider) {
+        if (item.category === 'door') {
+          item.collider.setEnabled(inSanctum && !item.isOpen);
+        } else if (item.category === 'collectible' || item.category === 'relic_collectible') {
+          item.collider.setEnabled(inSanctum && !(item.activated || item.interactedCount > 0));
+        } else {
+          item.collider.setEnabled(inSanctum);
+        }
+      }
+    }
+  }
+
+  sampleActiveGroundHeight(x, z) {
+    return this._activeGroundFn ? this._activeGroundFn(x, z) : sampleWalkableHeight(x, z);
+  }
+
+  async travelToRegion(targetRegionId, opts = {}) {
+    const res = await this.worldManager.travelTo(targetRegionId, opts);
+    if (res.ok) {
+      this.onProgressionChange?.();
+      this.onWorldChange?.();
+    } else if (res.message) {
+      this._showNotice(`Waygate Sealed: ${res.message}`, 3.0);
+    }
+    return res;
+  }
+
+  setDialogueModalPaused(open) {
+    this._modalPauseLock = Boolean(open);
+    this.paused = this._modalPauseLock;
+    this.input.setPaused(this._modalPauseLock);
+    if (this._modalPauseLock && typeof document !== 'undefined' && document.pointerLockElement === this.canvas) {
+      document.exitPointerLock?.();
+    }
+  }
+
+  selectDialogueChoice(choiceIdOrIndex) {
+    const res = this.dialogueManager.selectChoice(choiceIdOrIndex);
+    this.onWorldChange?.();
+    this.onProgressionChange?.();
+    return res;
+  }
+
+  closeDialogue() {
+    const closed = this.dialogueManager.closeDialogue();
+    return closed;
+  }
+
   _setWorldInteractablePhysicsEnabled(enabled) {
+    const inSanctum = this.worldManager?.getActiveRegionId?.() === REGION_IDS.ARCANE_SANCTUM;
     for (const item of this.interaction.registry.getAll()) {
       if (!item.collider) continue;
+      const isSanctumItem = this._sanctumInteractableIds.includes(item.id);
+      const allow = Boolean(enabled) && (!isSanctumItem || inSanctum);
       if (item.category === 'door') {
-        item.collider.setEnabled(enabled && !item.isOpen);
-      } else if (item.category === 'collectible') {
-        item.collider.setEnabled(enabled && !(item.activated || item.interactedCount > 0));
+        item.collider.setEnabled(allow && !item.isOpen);
+      } else if (item.category === 'collectible' || item.category === 'relic_collectible') {
+        item.collider.setEnabled(allow && !(item.activated || item.interactedCount > 0));
       } else {
-        item.collider.setEnabled(enabled);
+        item.collider.setEnabled(allow);
       }
     }
   }
@@ -740,8 +1034,37 @@ export class GameplayScene {
     }
     if (!this.spawnManager) return;
     this._enemyAssetsPromise = (async () => {
-      await this.spawnManager.preloadEnemyAssets();
+      await this.spawnManager.preloadEnemyAssets([
+        'enemy_arcane_stalker',
+        'enemy_elemental_caster',
+        'enemy_ancient_guardian',
+        'boss_astral_warden',
+        'npc_world_wanderer'
+      ]);
       this._enemyAssetsLoaded = true;
+      const inSanctum = this.worldManager?.getActiveRegionId?.() === REGION_IDS.ARCANE_SANCTUM;
+
+      // Upgrade Elira NPC model if npc_world_wanderer loaded dynamically
+      if (this._eliraNpc && this.assetStreaming) {
+        try {
+          const npcAsset = await this.assetStreaming.loadAsset('npc_world_wanderer');
+          if (npcAsset?.templateScene && this._eliraNpc.visual) {
+            const oldVisual = this._eliraNpc.visual;
+            const nextVisual = new NPCBase({
+              definition: this._eliraNpc.definition,
+              templateAsset: npcAsset
+            });
+            this._eliraNpc.visual = nextVisual;
+            nextVisual.root.rotation.y = this._eliraNpc.baseYaw;
+            oldVisual.root?.parent?.remove(oldVisual.root);
+            oldVisual.dispose();
+            this._eliraNpc.root.add(nextVisual.root);
+          }
+        } catch {
+          // Keep clean procedural fallback
+        }
+      }
+
       // Apply Boss GLB upgrade if loaded after constructor cleanly
       const bossTpl = this.spawnManager.getModelTemplate(this.bossController.definition.assetId);
       if (bossTpl?.scene && !this.bossController.enemy.usesGLBModel && !this.bossController.defeated) {
@@ -772,10 +1095,13 @@ export class GameplayScene {
         this.bossController.enemy.health.currentHp = Math.round(
           this.bossController.enemy.health.maxHp * prevHpRatio
         );
-        this.bossController.setVisibleAndEnabled(this.active, this.active);
+        this.bossController.setVisibleAndEnabled(this.active && inSanctum, this.active && inSanctum);
         this.targeting.registerTarget(this.bossController.enemy);
         if (this.encounterManager) {
           this.encounterManager.bossController = this.bossController;
+        }
+        if (this.worldManager?.loader?.systems) {
+          this.worldManager.loader.systems.bossController = this.bossController;
         }
       }
     })();
@@ -866,10 +1192,12 @@ export class GameplayScene {
     this.paused = false;
     this.input.setEnabled(true);
     this.input.setPaused(false);
-    this.worldInteractablesGroup.visible = true;
-    this.enemy.root.visible = true;
+    const inSanctum = this.worldManager?.getActiveRegionId?.() === REGION_IDS.ARCANE_SANCTUM;
+    this.worldInteractablesGroup.visible = inSanctum;
+    if (this._sanctumPuzzle?.root) this._sanctumPuzzle.root.visible = inSanctum;
+    this.enemy.root.visible = inSanctum;
     this.spawnManager?.setVisibilityAndPhysics(true, true);
-    this.bossController?.setVisibleAndEnabled(true, true);
+    this.bossController?.setVisibleAndEnabled(inSanctum, inSanctum);
     this._setWorldInteractablePhysicsEnabled(true);
     this.ensureMagicClipsLoaded().catch(() => {});
     this.ensureEnemyAssetsLoaded().catch(() => {});
@@ -879,19 +1207,22 @@ export class GameplayScene {
       this._initialSaveAttempted = true;
       const loaded = this.loadProgress();
       if (loaded.ok) {
+        loaded.regionSyncPromise?.catch(() => {});
         return;
       }
     }
     this._initialSaveAttempted = true;
     this.restartEncounter({ preserveProgression: true });
-    this._showNotice('Explore the Sanctum, attune shrines & defeat the Sentinel!', 3.2);
+    this._showNotice('Explore the Sanctum, align runes & speak with Keeper Elira!', 3.2);
   }
 
   deactivate() {
     this.active = false;
     this.paused = false;
     this.input.setEnabled(false);
+    this.dialogueManager?.closeDialogue?.();
     this.worldInteractablesGroup.visible = false;
+    if (this._sanctumPuzzle?.root) this._sanctumPuzzle.root.visible = false;
     this.enemy.root.visible = false;
     this.enemy.physicsController?.setEnabled(false);
     this.spawnManager?.setVisibilityAndPhysics(false, false);
@@ -907,12 +1238,17 @@ export class GameplayScene {
 
   setPaused(paused) {
     if (!this.active) return;
+    this._modalPauseLock = false;
     this.paused = Boolean(paused);
     this.input.setPaused(this.paused);
     this.onPauseStateChange?.(this.paused);
   }
 
   togglePause() {
+    if (this.dialogueManager?.isActive?.()) {
+      this.closeDialogue();
+      return;
+    }
     this.setPaused(!this.paused);
   }
 
@@ -969,7 +1305,8 @@ export class GameplayScene {
       },
       magic: this.magic.exportSaveState(),
       encounters: this.encounterManager.exportState(),
-      bossRewards: this.bossRewardHandler.exportState()
+      bossRewards: this.bossRewardHandler.exportState(),
+      world: this.worldManager.exportState()
     };
   }
 
@@ -1006,7 +1343,7 @@ export class GameplayScene {
     this.hero.setRootMotionMode('extractDelta');
     this.combatController.interrupt('load');
 
-    // Restore checkpoint, inventory, exploration, interactables, quests, and magic progression
+    // Restore checkpoint, inventory, exploration, interactables, quests, magic & world progression
     this.checkpointManager.importState(data.checkpoint);
     this.inventory.importState(data.inventory);
     this.exploration.importState(data.exploration);
@@ -1015,6 +1352,13 @@ export class GameplayScene {
     this.magic.importSaveState(data.magic);
     this.bossRewardHandler.importState(data.bossRewards);
     this.encounterManager.importState(data.encounters);
+    if (data.world) {
+      this.worldState.importState(data.world);
+      const sanctumPuzzleState = this.worldState.getPuzzleState('puzzle_sanctum_alignment');
+      if (sanctumPuzzleState && this._sanctumPuzzle) {
+        this._sanctumPuzzle.importState(sanctumPuzzleState);
+      }
+    }
     if (!this.questManager.quests.has('sanctum_gauntlet')) {
       const prevActive = this.questManager.activeQuestId;
       this.questManager.activateQuest('sanctum_gauntlet', { silent: true });
@@ -1036,27 +1380,59 @@ export class GameplayScene {
     }
     this._setWorldInteractablePhysicsEnabled(this.active);
 
-    // Restore player position safely grounded above floor
+    // Sync region synchronously if still in Sanctum, or stream saved outer region asynchronously
+    const targetRegion = this.worldState.currentRegionId || REGION_IDS.ARCANE_SANCTUM;
     const pPos = data.player.position;
-    const safeY = Math.max(pPos[1], sampleWalkableHeight(pPos[0], pPos[2]));
     const hpRatio = data.player.hp > 0 ? data.player.hp / Math.max(1, data.player.maxHp) : 1.0;
-    this.hero.resetHealth(hpRatio);
-    this.hero.setPosition(pPos[0], safeY, pPos[2], data.player.yaw ?? 0);
 
-    // Restore Sentinel defeated vs active encounter state
+    let regionSyncPromise = null;
+    if (targetRegion !== this.worldManager.loader.activeRegionId) {
+      if (this._pendingRegionSyncPromise) {
+        regionSyncPromise = this._pendingRegionSyncPromise;
+      } else {
+        regionSyncPromise = this.worldManager.transitions
+          .travelTo(targetRegion, {
+            force: true,
+            silent: true,
+            customSpawn: { position: pPos, yaw: data.player.yaw ?? 0 }
+          })
+          .then(() => {
+            this.hero.resetHealth(hpRatio);
+            this.onWorldChange?.();
+            this.onProgressionChange?.();
+          })
+          .finally(() => {
+            if (this._pendingRegionSyncPromise === regionSyncPromise) {
+              this._pendingRegionSyncPromise = null;
+            }
+          });
+        this._pendingRegionSyncPromise = regionSyncPromise;
+      }
+    } else {
+      const groundFn = this.sampleActiveGroundHeight.bind(this);
+      const safeY = Math.max(pPos[1], groundFn(pPos[0], pPos[2]));
+      this.hero.resetHealth(hpRatio);
+      this.hero.setPosition(pPos[0], safeY, pPos[2], data.player.yaw ?? 0);
+    }
+
+    // Restore Sentinel defeated vs active encounter state (only visible inside Sanctum)
+    const inSanctum = targetRegion === REGION_IDS.ARCANE_SANCTUM;
     if (data.worldFlags?.enemyDefeated) {
       this.enemy.health.currentHp = 0;
       this.enemy.health.alive = false;
       this.enemy.physicsController?.setEnabled(false);
       this.enemyController.stateMachine.transition('DEATH', { force: true });
-      this.enemy.root.visible = true;
+      this.enemy.root.visible = inSanctum;
     } else {
-      this.enemy.root.visible = true;
+      this.enemy.root.visible = inSanctum;
       this.enemyController.reset(this.enemySpawn);
       this.enemy.yaw = Math.atan2(
         this.playerSpawn.x - this.enemySpawn.x,
         this.playerSpawn.z - this.enemySpawn.z
       );
+      if (!inSanctum) {
+        this.enemy.physicsController?.setEnabled(false);
+      }
     }
 
     this.targeting.clearLock();
@@ -1068,12 +1444,25 @@ export class GameplayScene {
     } else {
       this._showToast(
         loaded.migratedFrom ? `Migrated Save (v${loaded.migratedFrom} → v${CURRENT_SAVE_VERSION})` : 'Saved Progress Loaded',
-        'Sanctum state restored',
+        inSanctum ? 'Sanctum state restored' : `Restored in ${targetRegion.replace(/_/g, ' ')}`,
         2.5
       );
     }
     this.onProgressionChange?.();
-    return loaded;
+    this.onWorldChange?.();
+    return { ...loaded, regionSyncPromise };
+  }
+
+  async loadProgressAsync() {
+    if (this._pendingRegionSyncPromise) {
+      await this._pendingRegionSyncPromise;
+      return { ok: true };
+    }
+    const res = this.loadProgress();
+    if (res.regionSyncPromise) {
+      await res.regionSyncPromise;
+    }
+    return res;
   }
 
   resetAllProgression() {
@@ -1087,6 +1476,9 @@ export class GameplayScene {
     this.magic.resetEncounterState({ restoreMana: true, keepUnlocked: false });
     this.bossRewardHandler.resetSession();
     this.encounterManager.resetAll({ preserveCompleted: false });
+    this.dialogueManager.closeDialogue();
+    this._sanctumPuzzle?.reset?.();
+    this.worldManager?.reset({ reloadSanctum: this.worldManager.loader.activeRegionId !== REGION_IDS.ARCANE_SANCTUM });
 
     // Reset all world interactables back to initial defaults
     for (const item of this.interaction.registry.getAll()) {
@@ -1158,7 +1550,21 @@ export class GameplayScene {
     if (!this.active) return;
 
     if (action === 'inventoryToggle') {
-      this.onInventoryToggleRequest?.();
+      if (!this.dialogueManager?.isActive?.()) {
+        this.onInventoryToggleRequest?.();
+      }
+      return;
+    }
+    if (action === 'mapToggle') {
+      if (!this.dialogueManager?.isActive?.()) {
+        this.onMapToggleRequest?.();
+      }
+      return;
+    }
+    if (action === 'journalToggle') {
+      if (!this.dialogueManager?.isActive?.()) {
+        this.onJournalToggleRequest?.();
+      }
       return;
     }
     if (action === 'quickSave') {
@@ -1167,6 +1573,15 @@ export class GameplayScene {
     }
     if (action === 'quickLoad') {
       this.loadProgress();
+      return;
+    }
+
+    // While NPC Dialogue is open, 1-4 advance dialogue choices cleanly without casting spells
+    if (this.dialogueManager?.isActive?.()) {
+      if (action === 'selectSpell1' || action === 'selectSpell2' || action === 'selectSpell3' || action === 'selectSpell4') {
+        const idx = Number(action.slice(-1)) - 1;
+        this.selectDialogueChoice(idx);
+      }
       return;
     }
 
@@ -1292,13 +1707,16 @@ export class GameplayScene {
     if (!this.active || this.paused) return;
 
     const camYaw = this.thirdPersonCamera.getMovementYaw();
+    const inSanctum = this.worldManager?.getActiveRegionId?.() === REGION_IDS.ARCANE_SANCTUM;
     this.hero.stepPhysics(fixedDt, {
       ...this._lastFrameInput,
       cameraYaw: camYaw
     });
-    this.enemyController.stepPhysics(fixedDt);
+    if (inSanctum) {
+      this.enemyController.stepPhysics(fixedDt);
+      this.bossController?.stepPhysics(fixedDt);
+    }
     this.spawnManager?.stepPhysics(fixedDt);
-    this.bossController?.stepPhysics(fixedDt);
   }
 
   /**
@@ -1306,9 +1724,17 @@ export class GameplayScene {
    * enemy AI, animation mixer blending, camera collision sweep, interactions, and exploration.
    */
   update(frameDt) {
+    const dt = Math.min(0.05, Math.max(0.0001, frameDt));
+    if (this.active) {
+      this.worldManager?.update(dt);
+      this.puzzleManager?.update(dt);
+      for (const npc of this.worldManager?.loader?.activeRegionCtx?.npcs || []) {
+        npc.visual?.update?.(dt);
+      }
+    }
     if (!this.active || this.paused) return;
 
-    const dt = Math.min(0.05, Math.max(0.0001, frameDt));
+    const inSanctum = this.worldManager?.getActiveRegionId?.() === REGION_IDS.ARCANE_SANCTUM;
     const sampled = this.input.sampleFrame(dt);
     this._lastFrameInput = {
       forward: sampled.forward,
@@ -1357,12 +1783,14 @@ export class GameplayScene {
     this.magic.update(dt);
     this.enemyCombatController?.update(dt);
     this.encounterManager?.update(this.hero.position);
-    this.enemyController.updateAI(dt, this.hero);
-    this.enemyController.updateVisuals(dt);
+    if (inSanctum) {
+      this.enemyController.updateAI(dt, this.hero);
+      this.enemyController.updateVisuals(dt);
+      this.bossController?.updateAI(dt, this.hero);
+      this.bossController?.updateVisuals(dt);
+    }
     this.spawnManager?.updateAI(dt, this.hero);
     this.spawnManager?.updateVisuals(dt);
-    this.bossController?.updateAI(dt, this.hero);
-    this.bossController?.updateVisuals(dt);
 
     const lockedPos = this.targeting.update(this.hero.position);
     if (!lockedPos) {
@@ -1424,7 +1852,26 @@ export class GameplayScene {
         unlockedCount: this.checkpointManager.unlocked.size
       },
       saveStatus: { ...this.saveManager.lastStatus, hasValidSave: this.saveManager.hasValidSave() },
-      toast: this._toast
+      toast: this._toast,
+      world: {
+        regionId: this.worldManager.getActiveRegionId(),
+        regionName: this.worldManager.getActiveRegionDefinition()?.name ?? 'Arcane Sanctum',
+        chapter: this.worldState.storyChapter,
+        chapterTitle: this.worldManager.getChapterInfo().title,
+        unlockedRegions: [...this.worldState.unlockedRegions],
+        discoveredRegions: [...this.worldState.discoveredRegions],
+        loreIds: [...this.worldState.loreFragments],
+        dialogueHistory: [...this.worldState.dialogueHistory],
+        allQuests: [...this.questManager.quests.values()].map((q) => this.questManager.getQuestView(q.id)),
+        activeQuestId: this.questManager.activeQuestId,
+        map: this.worldManager.getMapSnapshot(),
+        puzzles: Object.fromEntries(
+          [...this.puzzleManager.activePuzzles.entries()].map(([id, p]) => [id, p.exportState()])
+        ),
+        dialogue: this.dialogueManager.getSnapshot(),
+        residentRegions: this.worldManager.loader.getResidentRegionIds(),
+        lastRegionLoadMs: this.worldManager.loader.lastLoadMs
+      }
     };
   }
 
@@ -1482,6 +1929,8 @@ export class GameplayScene {
     this._unsubInteract?.();
     this._unsubQuest?.();
     this._unsubMagic?.();
+    this.puzzleManager?.dispose();
+    this.worldManager?.dispose();
     this.bossController?.dispose();
     this.spawnManager?.dispose();
     this.enemyCombatController?.dispose();

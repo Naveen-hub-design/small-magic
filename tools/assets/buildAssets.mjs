@@ -113,14 +113,15 @@ async function main() {
         .catch(() => false);
 
       // 1. Validate source GLB geometry, materials, UVs, normals, skeleton, animations, and LOD chain
-      const isEnemyOrBoss = id.startsWith('enemy_') || id.startsWith('boss_');
+      const isEnemyOrBoss = id.startsWith('enemy_') || id.startsWith('boss_') || id.startsWith('npc_');
+      const minAnims = id.startsWith('npc_') ? 3 : isEnemyOrBoss ? 6 : 24;
       const glbReport = validateGLTFDocument(doc, {
         assetId: id,
         requireLODs: true,
         requireUVs: true,
         requireSkeleton: hasSkins,
         requiredBones: isEnemyOrBoss ? REQUIRED_ENEMY_BONES : REQUIRED_HERO_BONES,
-        minAnimations: hasSkins ? (isEnemyOrBoss ? 6 : 24) : 0
+        minAnimations: hasSkins ? minAnims : 0
       });
       validationErrors.push(...glbReport.errors);
       validationWarnings.push(...glbReport.warnings);

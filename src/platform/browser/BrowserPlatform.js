@@ -76,6 +76,28 @@ export class BrowserPlatform {
       },
       onOpenInventory: () => this.toggleInventory(true),
       onCloseInventory: () => this.toggleInventory(false),
+      onOpenMap: () => this.toggleWorldMap(true),
+      onToggleMap: () => this.toggleWorldMap(null),
+      onCloseMap: () => this.toggleWorldMap(false),
+      onMapTravelTo: async (regionId) => {
+        this.toggleWorldMap(false);
+        await this.engine?.gameplay?.travelToRegion(regionId);
+      },
+      onOpenJournal: () => this.toggleJournal(true),
+      onToggleJournal: () => this.toggleJournal(null),
+      onCloseJournal: () => this.toggleJournal(false),
+      onTrackQuest: (questId) => {
+        if (this.engine?.gameplay?.questManager) {
+          this.engine.gameplay.questManager.activeQuestId = questId;
+          this.engine.gameplay.onProgressionChange?.();
+        }
+      },
+      onSelectDialogueChoice: (choiceId) => {
+        this.engine?.gameplay?.selectDialogueChoice(choiceId);
+      },
+      onCloseDialogue: () => {
+        this.engine?.gameplay?.closeDialogue();
+      },
       onUseInventoryItem: (itemId) => {
         const res = this.engine?.gameplay?.useInventoryItem(itemId);
         const snap = this.engine?.gameplay?.inventory.getSnapshot();
@@ -174,14 +196,29 @@ export class BrowserPlatform {
         this.hud.updateTelemetry(snapshot, this.engine.capabilities);
       },
       onPauseStateChange: (paused) => {
-        if (!paused && this.hud.inventoryUI?.open) {
-          this.hud.setInventoryOpen(false);
+        if (!paused) {
+          if (this.hud.inventoryUI?.open) this.hud.setInventoryOpen(false);
+          if (this.hud.worldMapUI?.isOpen) this.hud.setWorldMapOpen(false);
+          if (this.hud.questJournalUI?.isOpen) this.hud.setJournalOpen(false);
         }
         this.hud.setPauseStatus('');
         this.hud.setPaused(paused);
       },
       onInventoryToggleRequest: () => {
         this.toggleInventory();
+      },
+      onMapToggleRequest: () => {
+        this.toggleWorldMap();
+      },
+      onJournalToggleRequest: () => {
+        this.toggleJournal();
+      },
+      onDialogueChange: (snap) => {
+        this.hud.setDialogueSnapshot(snap);
+      },
+      onWorldChange: () => {
+        const snap = this.engine?.gameplay?.getProgressionDiagnostics();
+        if (snap) this.hud._updateProgressionHUD(snap);
       },
       onProgressionChange: () => {
         const snap = this.engine?.gameplay?.getProgressionDiagnostics();
@@ -432,7 +469,22 @@ export class BrowserPlatform {
         const y = gp.hero.sampleGroundY ? gp.hero.sampleGroundY(x, z) : 0.35;
         gp.hero.setPosition(x, y, z, yaw);
         return gp.hero.position.toArray();
-      }
+      },
+      getWorldState: () => this.engine.gameplay?.getProgressionDiagnostics()?.world ?? null,
+      getMapSnapshot: () => this.engine.gameplay?.worldManager?.getMapSnapshot() ?? null,
+      travelToRegion: (regionId, opts = {}) => this.engine.gameplay?.travelToRegion(regionId, opts),
+      getDialogueSnapshot: () => this.engine.gameplay?.dialogueManager?.getSnapshot() ?? null,
+      selectDialogueChoice: (choiceIdOrIdx) => this.engine.gameplay?.selectDialogueChoice(choiceIdOrIdx),
+      closeDialogue: () => this.engine.gameplay?.closeDialogue() ?? false,
+      toggleWorldMap: (force = null) => this.toggleWorldMap(force),
+      toggleJournal: (force = null) => this.toggleJournal(force),
+      getPuzzleDiagnostics: () => this.engine.gameplay?.getProgressionDiagnostics()?.world?.puzzles ?? {},
+      rotateSanctumPillar: (idx) => this.engine.gameplay?._sanctumPuzzle?.rotatePillar(idx) ?? null,
+      triggerConduitElement: (el) =>
+        this.engine.gameplay?.puzzleManager?.getPuzzle('puzzle_forest_conduits')?.applyElementalHit(el, el) ?? null,
+      rotateAstralMirror: (idx) =>
+        this.engine.gameplay?.puzzleManager?.getPuzzle('puzzle_astral_mirrors')?.rotateMirror(idx) ?? null,
+      loadProgressAsync: () => this.engine.gameplay?.loadProgressAsync() ?? null
     };
 
     if (query.resetSave) {
@@ -447,6 +499,36 @@ export class BrowserPlatform {
     const next = forceOpen === null ? !this.hud.inventoryUI?.open : Boolean(forceOpen);
     const invSnap = this.engine.gameplay.inventory.getSnapshot();
     this.hud.setInventoryOpen(next, invSnap);
+    this.engine.gameplay.setPaused(next);
+    if (!next) {
+      this.hud.setPaused(false);
+    }
+    return next;
+  }
+
+  toggleWorldMap(forceOpen = null) {
+    if (!this.engine?.gameplay?.active) return false;
+    const next = forceOpen === null ? !this.hud.worldMapUI?.isOpen : Boolean(forceOpen);
+    const mapSnap = this.engine.gameplay.worldManager?.getMapSnapshot();
+    this.hud.setWorldMapOpen(next, mapSnap);
+    this.engine.gameplay.setPaused(next);
+    if (!next) {
+      this.hud.setPaused(false);
+    }
+    return next;
+  }
+
+  toggleJournal(forceOpen = null) {
+    if (!this.engine?.gameplay?.active) return false;
+    const next = forceOpen === null ? !this.hud.questJournalUI?.isOpen : Boolean(forceOpen);
+    const worldSnap = this.engine.gameplay.getProgressionDiagnostics()?.world;
+    this.hud.setJournalOpen(next, {
+      storyChapter: worldSnap?.chapter ?? 1,
+      quests: worldSnap?.allQuests ?? [],
+      activeQuestId: worldSnap?.activeQuestId ?? null,
+      loreIds: worldSnap?.loreIds ?? [],
+      dialogueHistory: worldSnap?.dialogueHistory ?? []
+    });
     this.engine.gameplay.setPaused(next);
     if (!next) {
       this.hud.setPaused(false);

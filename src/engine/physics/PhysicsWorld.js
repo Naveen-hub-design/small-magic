@@ -107,20 +107,26 @@ export class PhysicsWorld {
   }
 
   removeCollider(collider, wakeParent = true) {
-    if (!collider) return;
+    if (!collider || !this._colliders.has(collider)) return;
     this._colliderMeta.delete(collider.handle);
     this._colliders.delete(collider);
     if (!this.disposed && this.world) {
-      this.world.removeCollider(collider, wakeParent);
+      const live = typeof this.world.colliders?.get === 'function' ? this.world.colliders.get(collider.handle) : collider;
+      if (live) {
+        this.world.removeCollider(live, wakeParent);
+      }
     }
   }
 
   removeRigidBody(body) {
-    if (!body) return;
+    if (!body || !this._rigidBodies.has(body)) return;
     this._rigidBodies.delete(body);
     this._syncedDynamicBodies = this._syncedDynamicBodies.filter((entry) => entry.body !== body);
     if (!this.disposed && this.world) {
-      this.world.removeRigidBody(body);
+      const live = typeof this.world.bodies?.get === 'function' ? this.world.bodies.get(body.handle) : body;
+      if (live) {
+        this.world.removeRigidBody(live);
+      }
     }
   }
 

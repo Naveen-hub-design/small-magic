@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "generatedAt": "2026-12-19T19:25:19.031Z",
+  "generatedAt": "2026-12-20T09:52:33.387Z",
   "compression": {
     "geometry": "EXT_meshopt_compression (QUANTIZE)",
     "textures": "KHR_texture_basisu (KTX2 Basis Universal + Zstd)"
@@ -1404,6 +1404,124 @@
       }
     },
     {
+      "id": "npc_world_wanderer",
+      "category": "standard",
+      "sourcePath": "assets/source/standard/npc_world_wanderer.glb",
+      "blendSourcePath": "assets/source/standard/npc_world_wanderer.blend",
+      "compressedPath": "public/assets/compressed/standard/npc_world_wanderer.glb",
+      "runtimeUrl": "./assets/compressed/standard/npc_world_wanderer.glb",
+      "ktx2Textures": [
+        "public/assets/textures/npc_wanderer_emissive.ktx2",
+        "public/assets/textures/npc_wanderer_normal.ktx2",
+        "public/assets/textures/npc_wanderer_albedo.ktx2",
+        "public/assets/textures/npc_wanderer_orm.ktx2"
+      ],
+      "sourceBytes": 658452,
+      "compressedBytes": 393624,
+      "compressionRatio": 0.598,
+      "bounds": {
+        "min": [
+          -0.48,
+          0.02,
+          -0.361
+        ],
+        "max": [
+          0.363,
+          2.097,
+          0.36
+        ]
+      },
+      "lods": [
+        {
+          "level": 0,
+          "name": "NPC_WorldWanderer_LOD0",
+          "triangles": 964
+        },
+        {
+          "level": 1,
+          "name": "NPC_WorldWanderer_LOD1",
+          "triangles": 520
+        },
+        {
+          "level": 2,
+          "name": "NPC_WorldWanderer_LOD2",
+          "triangles": 268
+        }
+      ],
+      "textures": [
+        {
+          "name": "npc_wanderer_emissive",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "npc_wanderer_normal",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "npc_wanderer_albedo",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "npc_wanderer_orm",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        }
+      ],
+      "skeleton": {
+        "isRigged": true,
+        "skinCount": 1,
+        "jointCount": 10,
+        "sockets": []
+      },
+      "morphTargetCount": 0,
+      "animations": [
+        {
+          "name": "Bow",
+          "duration": 0.917,
+          "channels": 30
+        },
+        {
+          "name": "Idle",
+          "duration": 1.167,
+          "channels": 30
+        },
+        {
+          "name": "Talk",
+          "duration": 1,
+          "channels": 30
+        },
+        {
+          "name": "Wave",
+          "duration": 0.917,
+          "channels": 30
+        }
+      ],
+      "license": {
+        "spdx": "CC0-1.0",
+        "origin": "Original Magic Game Engine Blender 5.3.1 Source Asset",
+        "author": "Magic Game Engine Production Pipeline"
+      }
+    },
+    {
       "id": "ancient_ruin_column",
       "category": "environment",
       "sourcePath": "assets/source/environment/ancient_ruin_column.glb",
@@ -1478,6 +1596,273 @@
       "license": {
         "spdx": "CC0-1.0",
         "origin": "Original Magic Game Engine Asset",
+        "author": "Magic Game Engine Production Pipeline"
+      }
+    },
+    {
+      "id": "region_astral_monolith",
+      "category": "environment",
+      "sourcePath": "assets/source/environment/region_astral_monolith.glb",
+      "blendSourcePath": "assets/source/environment/region_astral_monolith.blend",
+      "compressedPath": "public/assets/compressed/environment/region_astral_monolith.glb",
+      "runtimeUrl": "./assets/compressed/environment/region_astral_monolith.glb",
+      "ktx2Textures": [
+        "public/assets/textures/env_astral_monolith_emissive.ktx2",
+        "public/assets/textures/env_astral_monolith_normal.ktx2",
+        "public/assets/textures/env_astral_monolith_albedo.ktx2",
+        "public/assets/textures/env_astral_monolith_orm.ktx2"
+      ],
+      "sourceBytes": 542916,
+      "compressedBytes": 342700,
+      "compressionRatio": 0.631,
+      "bounds": {
+        "min": [
+          -1.131,
+          -1.465,
+          -0.767
+        ],
+        "max": [
+          1.131,
+          2.309,
+          0.773
+        ]
+      },
+      "lods": [
+        {
+          "level": 0,
+          "name": "Region_AstralMonolith_LOD0",
+          "triangles": 712
+        },
+        {
+          "level": 1,
+          "name": "Region_AstralMonolith_LOD1",
+          "triangles": 384
+        },
+        {
+          "level": 2,
+          "name": "Region_AstralMonolith_LOD2",
+          "triangles": 192
+        }
+      ],
+      "textures": [
+        {
+          "name": "env_astral_monolith_emissive",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "env_astral_monolith_normal",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "env_astral_monolith_albedo",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "env_astral_monolith_orm",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        }
+      ],
+      "license": {
+        "spdx": "CC0-1.0",
+        "origin": "Original Magic Game Engine Blender 5.3.1 Source Asset",
+        "author": "Magic Game Engine Production Pipeline"
+      }
+    },
+    {
+      "id": "region_ember_forge",
+      "category": "environment",
+      "sourcePath": "assets/source/environment/region_ember_forge.glb",
+      "blendSourcePath": "assets/source/environment/region_ember_forge.blend",
+      "compressedPath": "public/assets/compressed/environment/region_ember_forge.glb",
+      "runtimeUrl": "./assets/compressed/environment/region_ember_forge.glb",
+      "ktx2Textures": [
+        "public/assets/textures/env_ember_forge_emissive.ktx2",
+        "public/assets/textures/env_ember_forge_normal.ktx2",
+        "public/assets/textures/env_ember_forge_albedo.ktx2",
+        "public/assets/textures/env_ember_forge_orm.ktx2"
+      ],
+      "sourceBytes": 491756,
+      "compressedBytes": 326228,
+      "compressionRatio": 0.663,
+      "bounds": {
+        "min": [
+          -2.45,
+          -0.94,
+          -2.45
+        ],
+        "max": [
+          2.45,
+          3.23,
+          2.45
+        ]
+      },
+      "lods": [
+        {
+          "level": 0,
+          "name": "Region_EmberForge_LOD0",
+          "triangles": 576
+        },
+        {
+          "level": 1,
+          "name": "Region_EmberForge_LOD1",
+          "triangles": 310
+        },
+        {
+          "level": 2,
+          "name": "Region_EmberForge_LOD2",
+          "triangles": 154
+        }
+      ],
+      "textures": [
+        {
+          "name": "env_ember_forge_emissive",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "env_ember_forge_normal",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "env_ember_forge_albedo",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "env_ember_forge_orm",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        }
+      ],
+      "license": {
+        "spdx": "CC0-1.0",
+        "origin": "Original Magic Game Engine Blender 5.3.1 Source Asset",
+        "author": "Magic Game Engine Production Pipeline"
+      }
+    },
+    {
+      "id": "region_forest_shrine",
+      "category": "environment",
+      "sourcePath": "assets/source/environment/region_forest_shrine.glb",
+      "blendSourcePath": "assets/source/environment/region_forest_shrine.blend",
+      "compressedPath": "public/assets/compressed/environment/region_forest_shrine.glb",
+      "runtimeUrl": "./assets/compressed/environment/region_forest_shrine.glb",
+      "ktx2Textures": [
+        "public/assets/textures/env_forest_shrine_emissive.ktx2",
+        "public/assets/textures/env_forest_shrine_normal.ktx2",
+        "public/assets/textures/env_forest_shrine_albedo.ktx2",
+        "public/assets/textures/env_forest_shrine_orm.ktx2"
+      ],
+      "sourceBytes": 533260,
+      "compressedBytes": 341140,
+      "compressionRatio": 0.64,
+      "bounds": {
+        "min": [
+          -2.35,
+          0,
+          -2.35
+        ],
+        "max": [
+          2.35,
+          4.016,
+          2.35
+        ]
+      },
+      "lods": [
+        {
+          "level": 0,
+          "name": "Region_ForestShrine_LOD0",
+          "triangles": 676
+        },
+        {
+          "level": 1,
+          "name": "Region_ForestShrine_LOD1",
+          "triangles": 364
+        },
+        {
+          "level": 2,
+          "name": "Region_ForestShrine_LOD2",
+          "triangles": 182
+        }
+      ],
+      "textures": [
+        {
+          "name": "env_forest_shrine_emissive",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "env_forest_shrine_normal",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "env_forest_shrine_albedo",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        },
+        {
+          "name": "env_forest_shrine_orm",
+          "width": 512,
+          "height": 512,
+          "valid": true,
+          "errors": [],
+          "warnings": [],
+          "estimatedGpuMB": 1.333
+        }
+      ],
+      "license": {
+        "spdx": "CC0-1.0",
+        "origin": "Original Magic Game Engine Blender 5.3.1 Source Asset",
         "author": "Magic Game Engine Production Pipeline"
       }
     },

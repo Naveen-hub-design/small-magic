@@ -73,6 +73,46 @@ export const DEFAULT_FANTASY_ITEMS = [
     usable: true,
     badgeColor: '#8ad86b',
     effect: { type: 'heal', amount: 30 }
+  }),
+  createItemDefinition({
+    id: 'sylvan_amber_relic',
+    name: 'Sylvan Amber Relic',
+    description: 'Fossilized heartwood resin glowing with revitalized forest ley-magic.',
+    category: ITEM_CATEGORIES.RELIC,
+    stackable: false,
+    maxStack: 1,
+    usable: false,
+    badgeColor: '#ffd166'
+  }),
+  createItemDefinition({
+    id: 'ember_core_gem',
+    name: 'Ember Core Gem',
+    description: 'Volcanic starstone tempered in the Emberfall Summit Forge.',
+    category: ITEM_CATEGORIES.KEY,
+    stackable: false,
+    maxStack: 1,
+    usable: false,
+    badgeColor: '#ff7043'
+  }),
+  createItemDefinition({
+    id: 'convergence_codex',
+    name: 'Convergence Codex',
+    description: 'Illuminated Astral treatise detailing the Great Rift and Sovereign Nexus.',
+    category: ITEM_CATEGORIES.RELIC,
+    stackable: false,
+    maxStack: 1,
+    usable: false,
+    badgeColor: '#b58aff'
+  }),
+  createItemDefinition({
+    id: 'astral_resonance_key',
+    name: 'Astral Resonance Key',
+    description: 'Master harmonic cipher attuning Kaelen to the Broken Convergence Horizon.',
+    category: ITEM_CATEGORIES.KEY,
+    stackable: false,
+    maxStack: 1,
+    usable: false,
+    badgeColor: '#62f2ff'
   })
 ];
 

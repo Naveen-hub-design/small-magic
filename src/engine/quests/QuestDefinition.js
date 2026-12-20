@@ -190,6 +190,217 @@ export const QUEST_DEFINITIONS = Object.freeze({
       healRatio: 0.5,
       title: 'Astral Conqueror'
     })
+  }),
+
+  story_whispering_roots: Object.freeze({
+    id: 'story_whispering_roots',
+    title: 'Ch. II — Roots of the Whispering Forest',
+    description:
+      'Enter the Whispering Forest, speak with Kaelith, energize all 3 Sylvan Elemental Conduits (Fire, Ice, Lightning), and recover the Sylvan Amber Relic.',
+    autoActivate: false,
+    objectives: Object.freeze([
+      Object.freeze({
+        id: 'wobj_enter_forest',
+        title: 'Enter the Whispering Forest',
+        type: 'discover',
+        targetId: 'region_whispering_forest',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'wobj_talk_kaelith',
+        title: 'Speak with Kaelith, Forest Wanderer',
+        type: 'talk',
+        targetId: 'npc_kaelith_wanderer',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'wobj_solve_conduits',
+        title: 'Harmonize the 3 Forest Elemental Conduits',
+        type: 'puzzle',
+        targetId: 'puzzle_forest_conduits',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'wobj_collect_amber',
+        title: 'Collect the Sylvan Amber Relic',
+        type: 'collect',
+        targetId: 'sylvan_amber_relic',
+        targetCount: 1,
+        optional: false
+      })
+    ]),
+    rewards: Object.freeze({
+      items: Object.freeze([Object.freeze({ itemId: 'sunpetal_potion', quantity: 1 })]),
+      healRatio: 0.5,
+      title: 'Sylvan Steward'
+    })
+  }),
+
+  side_forest_botany: Object.freeze({
+    id: 'side_forest_botany',
+    title: 'Echoes Beneath the Glow-Root',
+    description:
+      'Locate the hidden Whispering Cavern west of the glowing brook, claim the Moonpetal Spore Cluster, and drive off the Root-Shadow Prowlers.',
+    autoActivate: false,
+    objectives: Object.freeze([
+      Object.freeze({
+        id: 'bobj_find_cavern',
+        title: 'Discover the Secret Whispering Cavern',
+        type: 'discover',
+        targetId: 'loc_forest_cavern',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'bobj_collect_spores',
+        title: 'Harvest the Moonpetal Spore Cluster',
+        type: 'collect',
+        targetId: 'item_forest_moonpetal_spore',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'bobj_clear_prowlers',
+        title: 'Optional: Defeat the Root-Shadow Prowlers',
+        type: 'encounter',
+        targetId: 'enc_forest_stalkers',
+        targetCount: 1,
+        optional: true
+      })
+    ]),
+    rewards: Object.freeze({
+      items: Object.freeze([Object.freeze({ itemId: 'ironwood_charm', quantity: 1 })]),
+      healRatio: 0.4,
+      title: 'Grove Explorer'
+    })
+  }),
+
+  story_emberfall_oath: Object.freeze({
+    id: 'story_emberfall_oath',
+    title: 'Ch. III — The Emberfall Oath',
+    description:
+      'Cross into Emberfall Highlands, consult Guardian Torin, traverse the fractured magma piers to Summit Forge, and claim the Ember Core Gem.',
+    autoActivate: false,
+    objectives: Object.freeze([
+      Object.freeze({
+        id: 'eobj_enter_emberfall',
+        title: 'Arrive in Emberfall Highlands',
+        type: 'discover',
+        targetId: 'region_emberfall_highlands',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'eobj_talk_torin',
+        title: 'Speak with Torin, Emberfall Guardian',
+        type: 'talk',
+        targetId: 'npc_torin_guardian',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'eobj_reach_forge',
+        title: 'Reach Summit Caldera Forge',
+        type: 'discover',
+        targetId: 'loc_emberfall_forge',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'eobj_collect_ember_core',
+        title: 'Recover the Ember Core Gem',
+        type: 'collect',
+        targetId: 'ember_core_gem',
+        targetCount: 1,
+        optional: false
+      })
+    ]),
+    rewards: Object.freeze({
+      items: Object.freeze([Object.freeze({ itemId: 'warden_elixir', quantity: 1 })]),
+      healRatio: 0.6,
+      title: 'Forgeborne Warden'
+    })
+  }),
+
+  story_forgotten_civilization: Object.freeze({
+    id: 'story_forgotten_civilization',
+    title: 'Ch. IV — The Forgotten Astral Civilization',
+    description:
+      'Ascend to the Astral Ruins, speak with Archivist Seraphina, align the three Starlight Reflection Mirrors, and retrieve the Convergence Codex.',
+    autoActivate: false,
+    objectives: Object.freeze([
+      Object.freeze({
+        id: 'aobj_enter_astral',
+        title: 'Ascend to the Astral Ruins',
+        type: 'discover',
+        targetId: 'region_astral_ruins',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'aobj_talk_seraphina',
+        title: 'Speak with Seraphina, Astral Archivist',
+        type: 'talk',
+        targetId: 'npc_seraphina_archivist',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'aobj_solve_mirrors',
+        title: 'Align the Astral Light Reflection Prisms',
+        type: 'puzzle',
+        targetId: 'puzzle_astral_mirrors',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'aobj_collect_codex',
+        title: 'Retrieve the Convergence Codex',
+        type: 'collect',
+        targetId: 'convergence_codex',
+        targetCount: 1,
+        optional: false
+      })
+    ]),
+    rewards: Object.freeze({
+      items: Object.freeze([Object.freeze({ itemId: 'astral_shard', quantity: 2 })]),
+      healRatio: 1.0,
+      title: 'Astral Truthseeker'
+    })
+  }),
+
+  story_broken_convergence: Object.freeze({
+    id: 'story_broken_convergence',
+    title: 'Ch. V — The Broken Convergence',
+    description:
+      'Holding the Convergence Codex and Astral Resonance Key, explore the Forgotten Archive Chamber and cleanse the Observatory Sentinels.',
+    autoActivate: false,
+    objectives: Object.freeze([
+      Object.freeze({
+        id: 'cobj_forgotten_chamber',
+        title: 'Explore the Forgotten Archive Chamber',
+        type: 'discover',
+        targetId: 'loc_forgotten_chamber',
+        targetCount: 1,
+        optional: false
+      }),
+      Object.freeze({
+        id: 'cobj_clear_observatory',
+        title: 'Subdue the Celestial Observatory Sentinels',
+        type: 'encounter',
+        targetId: 'enc_astral_observatory',
+        targetCount: 1,
+        optional: false
+      })
+    ]),
+    rewards: Object.freeze({
+      items: Object.freeze([Object.freeze({ itemId: 'warden_elixir', quantity: 1 })]),
+      healRatio: 1.0,
+      title: 'Herald of the Convergence'
+    })
   })
 });
 

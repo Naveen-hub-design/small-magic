@@ -223,6 +223,41 @@ export class MagicAudioManager {
     }
   }
 
+  setRegionAmbience(profile) {
+    this.regionAmbience = profile || 'sanctum';
+  }
+
+  playRegionTransitionCue(profile = 'sanctum') {
+    if (!this._canPlayCue(`region_${profile}`)) return;
+    this._playedCuesCount += 1;
+    if (profile === 'forest') {
+      this._playTone({ freqStart: 392, freqEnd: 587, type: 'sine', duration: 0.35, gainPeak: 0.1 });
+    } else if (profile === 'volcanic') {
+      this._playFilteredNoise({ filterType: 'lowpass', freqStart: 780, freqEnd: 180, duration: 0.38, gainPeak: 0.14 });
+    } else if (profile === 'astral') {
+      this._playTone({ freqStart: 587, freqEnd: 880, type: 'triangle', duration: 0.4, gainPeak: 0.11 });
+    } else {
+      this._playTone({ freqStart: 440, freqEnd: 659, type: 'sine', duration: 0.32, gainPeak: 0.1 });
+    }
+  }
+
+  playPuzzleCue(kind = 'step') {
+    if (!this._canPlayCue(`puzzle_${kind}`)) return;
+    this._playedCuesCount += 1;
+    if (kind === 'solved') {
+      this._playTone({ freqStart: 523, freqEnd: 784, type: 'sine', duration: 0.25, gainPeak: 0.14 });
+      this._playTone({ freqStart: 784, freqEnd: 1046, type: 'sine', duration: 0.35, gainPeak: 0.14, delay: 0.08 });
+    } else {
+      this._playTone({ freqStart: 440, freqEnd: 554, type: 'triangle', duration: 0.16, gainPeak: 0.1 });
+    }
+  }
+
+  playDialogueCue() {
+    if (!this._canPlayCue('dialogue_open')) return;
+    this._playedCuesCount += 1;
+    this._playTone({ freqStart: 330, freqEnd: 440, type: 'sine', duration: 0.14, gainPeak: 0.08 });
+  }
+
   getStats() {
     return {
       supported: this.supported,
